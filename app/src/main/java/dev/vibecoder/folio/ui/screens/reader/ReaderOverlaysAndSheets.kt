@@ -1447,9 +1447,9 @@ private fun FullReaderSettingsScrollContent(
             )
         }
 
-        // Section 3: Reading Controls (7 segments)
+        // Section 3: Reading Controls (8 segments)
         ExpressiveSectionHeader(stringResource(R.string.settings_section_controls))
-        val controlsSegmentCount = 7
+        val controlsSegmentCount = 8
         ExpressiveSettingsGroup {
             ExpressiveCardSegment(index = 0, count = controlsSegmentCount) {
                 Column(
@@ -1587,6 +1587,13 @@ private fun FullReaderSettingsScrollContent(
                 label = stringResource(R.string.settings_brightness_gesture),
                 checked = settings.brightnessGesture,
                 onCheckedChange = { v -> onUpdateSettings { it.copy(brightnessGesture = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 7,
+                count = controlsSegmentCount,
+                label = stringResource(R.string.settings_keep_screen_on),
+                checked = settings.keepScreenOn,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(keepScreenOn = v) } },
             )
         }
 

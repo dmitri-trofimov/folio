@@ -170,6 +170,8 @@
     <string name="toast_bookmark_removed">Закладка удалена</string>
     <string name="toast_imported_count">Добавлено книг: %1$d</string>
     <string name="toast_import_failed">Не удалось открыть %1$s</string>
+    <string name="toast_cache_cleared">Кэш очищен</string>
+    <string name="toast_book_reloaded">Обновлено книг: %1$d</string>
     <string name="brightness_percent">%1$d%%</string>
 
     <!-- Reader Quick & Full Settings -->
@@ -231,6 +233,7 @@
     <string name="settings_invert_tap_zones">Инвертировать зоны перелистывания</string>
     <string name="settings_volume_keys">Листание кнопками громкости</string>
     <string name="settings_brightness_gesture">Регулировка подсветки жестом</string>
+    <string name="settings_keep_screen_on">Не выключать экран</string>
     <string name="settings_section_page_chrome">Показывать на странице</string>
     <string name="settings_show_status_bar">Показывать строку состояния</string>
     <string name="settings_show_book_title">Название книги</string>

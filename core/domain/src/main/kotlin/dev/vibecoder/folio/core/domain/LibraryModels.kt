@@ -39,6 +39,8 @@ data class LibraryBook(
     val currentChapterTitle: String? = null,
     val bookmarkCount: Int = 0,
     val quoteCount: Int = 0,
+    val sourceUri: String? = null,
+    val contentRevision: Int = 1,
 ) {
     val displayAuthors: String
         get() = authors.joinToString(", ")
@@ -174,6 +176,11 @@ data class FilterState(
 }
 
 sealed interface ImportOutcome {
-    data class Imported(val bookId: String, val title: String, val alreadyExisted: Boolean = false) : ImportOutcome
+    data class Imported(
+        val bookId: String,
+        val title: String,
+        val alreadyExisted: Boolean = false,
+        val updatedInPlace: Boolean = false,
+    ) : ImportOutcome
     data class Failed(val fileName: String, val reason: String) : ImportOutcome
 }

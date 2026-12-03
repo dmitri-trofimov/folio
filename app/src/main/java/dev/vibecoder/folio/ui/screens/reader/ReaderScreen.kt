@@ -62,6 +62,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -72,23 +74,34 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -97,6 +110,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -111,6 +127,7 @@ import dev.vibecoder.folio.core.domain.BookFormat
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookmarkItem
+import dev.vibecoder.folio.core.domain.CachedReaderPageData
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.PageAnimationMode
 import dev.vibecoder.folio.core.domain.PageElementSlice
@@ -126,10 +143,13 @@ import dev.vibecoder.folio.core.domain.SpanStyleType
 import dev.vibecoder.folio.core.domain.StyledText
 import dev.vibecoder.folio.core.domain.TocEntry
 import dev.vibecoder.folio.core.parser.InBookSearchEngine
+import dev.vibecoder.folio.core.parser.pagination.BlockLineMeasurer
 import dev.vibecoder.folio.core.parser.pagination.Hyphenator
+import dev.vibecoder.folio.core.parser.pagination.MeasuredLine
 import dev.vibecoder.folio.core.parser.pagination.ProportionalLineMeasurer
 import dev.vibecoder.folio.core.parser.pagination.ReflowPaginator
 import dev.vibecoder.folio.core.parser.pagination.SmartAndroidLineMeasurer
+import kotlin.math.ceil
 import dev.vibecoder.folio.ui.components.rememberOfflineBitmap
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
@@ -158,6 +178,8 @@ private data class SelectionRequest(
 fun ReaderScreen(
     bookId: String,
     document: BookDocument?,
+    contentRevision: Int = 0,
+    instantPageData: CachedReaderPageData? = null,
     initialLocator: BookLocator,
     initialListsTab: ReaderListsTab?,
     settings: ReaderSettings,
@@ -165,6 +187,10 @@ fun ReaderScreen(
     bookmarks: List<BookmarkItem>,
     quotes: List<QuoteNoteItem>,
     fontRegistry: ReaderFontRegistry?,
+    getPaginatedInMemory: (configHash: String) -> PaginatedBook? = { null },
+    loadCachedPagination: suspend (configHash: String) -> PaginatedBook? = { null },
+    saveCachedPagination: (PaginatedBook) -> Unit = {},
+    onSaveInstantSnapshot: (CachedReaderPageData) -> Unit = {},
     onBack: () -> Unit,
     onSavePosition: (locator: BookLocator, progress: Float, currentPage: Int, totalPages: Int, chapterTitle: String?) -> Unit,
     onLogSession: (startedAt: Long, durationSec: Long, charsRead: Int) -> Unit,
@@ -187,6 +213,12 @@ fun ReaderScreen(
     val focusRequester = remember { FocusRequester() }
 
     var anchorLocator by remember(bookId) { mutableStateOf(initialLocator) }
+    var hasUserNavigated by remember(bookId) { mutableStateOf(false) }
+    LaunchedEffect(bookId, initialLocator) {
+        if (!hasUserNavigated && initialLocator != anchorLocator) {
+            anchorLocator = initialLocator
+        }
+    }
     var showChrome by remember { mutableStateOf(false) }
     var showQuickSettings by remember { mutableStateOf(false) }
     var showFullSettings by remember { mutableStateOf(false) }
@@ -302,23 +334,17 @@ fun ReaderScreen(
         }
     }
 
-    if (document == null) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(palette.pageBackground),
-        ) {
-            CircularProgressIndicator(color = palette.brandOrange)
-        }
-        return
-    }
-
     val composeBookFontFamily = remember(settings.fontFamily, fontRegistry) {
         fontRegistry?.resolveComposeFontFamily(settings.fontFamily) ?: FontFamily.Serif
     }
     val availableFonts = remember(fontRegistry, settings.fontFamily) {
         fontRegistry?.availableFontFamilies() ?: dev.vibecoder.folio.core.domain.FolioCustomSwatches.bundledFontFamilies
+    }
+    val effectiveLang = document?.metadata?.lang ?: instantPageData?.bookLang ?: "en"
+    val bookCoverTitleBlockIndex = remember(document, instantPageData) {
+        document?.primaryBody?.blocks?.indexOfFirst {
+            it is BlockNode.SectionTitleBlock && it.sectionId == "__book_title__"
+        } ?: instantPageData?.bookCoverTitleBlockIndex ?: -1
     }
 
     BoxWithConstraints(
@@ -329,7 +355,14 @@ fun ReaderScreen(
         val outerWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(320)
         val outerHeightPx = with(density) { maxHeight.roundToPx() }.coerceAtLeast(480)
         val rawStatusBarTopPx = WindowInsets.statusBars.getTop(density)
-        var stickyStatusBarTopPx by remember { mutableIntStateOf(rawStatusBarTopPx) }
+        var stickyStatusBarTopPx by remember(bookId) {
+            val initial = when {
+                rawStatusBarTopPx > 0 -> rawStatusBarTopPx
+                instantPageData != null && instantPageData.statusBarTopPx > 0 -> instantPageData.statusBarTopPx
+                else -> resolveFallbackStatusBarHeightPx(context)
+            }
+            mutableIntStateOf(initial)
+        }
         if (rawStatusBarTopPx > 0 && rawStatusBarTopPx != stickyStatusBarTopPx) {
             stickyStatusBarTopPx = rawStatusBarTopPx
         }
@@ -351,7 +384,7 @@ fun ReaderScreen(
             settings.justified,
             settings.hyphenation,
             settings.twoColumns,
-            document.metadata.lang,
+            effectiveLang,
         ) {
             PaginationConfig(
                 viewportWidthPx = outerWidthPx,
@@ -365,18 +398,45 @@ fun ReaderScreen(
                 justified = settings.justified,
                 hyphenation = settings.hyphenation,
                 twoColumns = settings.twoColumns && maxWidth >= 520.dp,
-                lang = document.metadata.lang,
+                lang = effectiveLang,
             )
         }
+        val configHash = remember(paginationConfig) { paginationConfig.configHash() }
 
-        var paginatedBook by remember(document) { mutableStateOf<PaginatedBook?>(null) }
+        var paginatedBook by remember(bookId) {
+            mutableStateOf<PaginatedBook?>(getPaginatedInMemory(configHash))
+        }
+        var paginatedRevision by remember(bookId) {
+            mutableIntStateOf(if (paginatedBook != null) contentRevision else -1)
+        }
+        val fontFamilyResolver = LocalFontFamilyResolver.current
+        val layoutDirection = LocalLayoutDirection.current
 
-        LaunchedEffect(document, paginationConfig) {
+        // Fast path: load cached pagination from memory or binary disk cache even while BookDocument finishes loading
+        LaunchedEffect(bookId, configHash, contentRevision) {
+            if (paginatedBook?.config?.configHash() == configHash && paginatedRevision == contentRevision) return@LaunchedEffect
+            val cached = getPaginatedInMemory(configHash) ?: loadCachedPagination(configHash)
+            if (cached != null) {
+                paginatedBook = cached
+                paginatedRevision = contentRevision
+            }
+        }
+
+        // Full reflow fallback on cache miss (first open, changed typography/viewport, or hot-reloaded contentRevision)
+        LaunchedEffect(document, configHash, contentRevision, composeBookFontFamily, fontFamilyResolver, layoutDirection) {
+            val doc = document ?: return@LaunchedEffect
+            if (paginatedBook?.config?.configHash() == configHash && paginatedRevision == contentRevision) return@LaunchedEffect
+            val cached = getPaginatedInMemory(configHash) ?: loadCachedPagination(configHash)
+            if (cached != null) {
+                paginatedBook = cached
+                paginatedRevision = contentRevision
+                return@LaunchedEffect
+            }
             val computed = withContext(Dispatchers.Default) {
                 val paginator = ReflowPaginator(
                     spToPx = { sp -> with(density) { sp.sp.toPx() } },
                 ) { cfg ->
-                    if (fontRegistry != null) {
+                    val fallback = if (fontRegistry != null) {
                         SmartAndroidLineMeasurer(
                             typefaceResolver = fontRegistry::resolveAndroidTypeface,
                             fontFamily = cfg.fontFamily,
@@ -384,16 +444,155 @@ fun ReaderScreen(
                     } else {
                         ProportionalLineMeasurer
                     }
+                    ComposeTextBlockMeasurer(
+                        fontFamilyResolver = fontFamilyResolver,
+                        density = density,
+                        layoutDirection = layoutDirection,
+                        bookFontFamily = composeBookFontFamily,
+                        fallback = fallback,
+                    )
                 }
-                paginator.paginate(document, paginationConfig)
+                paginator.paginate(doc, paginationConfig)
             }
+            saveCachedPagination(computed)
             paginatedBook = computed
+            paginatedRevision = contentRevision
         }
 
         val activePaginated = paginatedBook
-        if (activePaginated == null) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                CircularProgressIndicator(color = palette.brandOrange)
+        if (document == null || activePaginated == null) {
+            if (instantPageData != null) {
+                var instantOffset by remember(bookId) { mutableIntStateOf(0) }
+                val displayedPage = when (instantOffset) {
+                    -1 -> instantPageData.prevPage ?: instantPageData.currentPage
+                    1 -> instantPageData.nextPage ?: instantPageData.currentPage
+                    else -> instantPageData.currentPage
+                }
+                val displayedIndex = (instantPageData.currentPageIndex + instantOffset)
+                    .coerceIn(0, (instantPageData.totalPages - 1).coerceAtLeast(0))
+                val displayedProgress = if (instantPageData.totalPages <= 1) {
+                    1f
+                } else {
+                    (displayedIndex + 1).toFloat() / instantPageData.totalPages.toFloat()
+                }
+
+                fun turnInstantPage(delta: Int) {
+                    val target = (instantOffset + delta).coerceIn(-1, 1)
+                    val candidate = when (target) {
+                        -1 -> instantPageData.prevPage
+                        1 -> instantPageData.nextPage
+                        else -> instantPageData.currentPage
+                    } ?: return
+                    instantOffset = target
+                    hasUserNavigated = true
+                    anchorLocator = candidate.startLocator
+                }
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (statusBarTopPx > 0) {
+                        Spacer(Modifier.height(with(density) { statusBarTopPx.toDp() }))
+                    }
+                    if (settings.showBookTitle) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(26.dp)
+                                .padding(horizontal = settings.sideMarginDp.dp),
+                        ) {
+                            Text(
+                                text = instantPageData.bookTitle,
+                                fontSize = 12.sp,
+                                color = palette.runningHeader,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.reader_pages_left_chapter, displayedPage.pagesLeftInChapter),
+                                fontSize = 12.sp,
+                                color = palette.runningHeader,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .pointerInput(settings.pageTurnMode, settings.invertTapZones, showChrome, showQuickSettings) {
+                                detectTapGestures { pos ->
+                                    handleCanvasZoneTap(
+                                        tapX = pos.x,
+                                        tapY = pos.y,
+                                        width = size.width.toFloat(),
+                                        height = size.height.toFloat(),
+                                        settings = settings,
+                                        showChrome = showChrome,
+                                        showQuickSettings = showQuickSettings,
+                                        onDismissQuickSettings = { showQuickSettings = false },
+                                        onToggleChrome = { showChrome = !showChrome },
+                                        onNextPage = { turnInstantPage(+1) },
+                                        onPrevPage = { turnInstantPage(-1) },
+                                    )
+                                }
+                            }
+                            .padding(horizontal = settings.sideMarginDp.dp, vertical = 4.dp),
+                    ) {
+                        PaginatedPageColumns(
+                            page = displayedPage,
+                            twoColumns = instantPageData.paginationConfig.twoColumns,
+                            extractedAssets = instantPageData.referencedAssets,
+                            bookLang = instantPageData.bookLang,
+                            bookCoverTitleBlockIndex = instantPageData.bookCoverTitleBlockIndex,
+                            palette = palette,
+                            settings = settings,
+                            bookFontFamily = composeBookFontFamily,
+                            quotes = quotes,
+                            onTapFootnote = {},
+                            onTapImage = { path, cap -> activeZoomImage = path to cap },
+                            onZoneTap = { globalX, globalY, boxW, boxH ->
+                                handleCanvasZoneTap(
+                                    tapX = globalX,
+                                    tapY = globalY,
+                                    width = boxW,
+                                    height = boxH,
+                                    settings = settings,
+                                    showChrome = showChrome,
+                                    showQuickSettings = showQuickSettings,
+                                    onDismissQuickSettings = { showQuickSettings = false },
+                                    onToggleChrome = { showChrome = !showChrome },
+                                    onNextPage = { turnInstantPage(+1) },
+                                    onPrevPage = { turnInstantPage(-1) },
+                                )
+                            },
+                            onLongPressSlice = { _, _ -> },
+                        )
+                    }
+
+                    if (settings.showProgressBar) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(palette.divider),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(displayedProgress.coerceIn(0.01f, 1f))
+                                    .fillMaxHeight()
+                                    .background(palette.runningHeader),
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CircularProgressIndicator(color = palette.brandOrange)
+                }
             }
             return@BoxWithConstraints
         }
@@ -407,27 +606,74 @@ fun ReaderScreen(
             pageCount = { totalPages },
         )
         val scrollListState = rememberLazyListState()
+        var syncedPaginated by remember(bookId) { mutableStateOf<PaginatedBook?>(null) }
 
-        // Keep reflowed page anchored to anchorLocator whenever paginationConfig changes!
-        LaunchedEffect(activePaginated) {
+        // Keep reflowed page anchored to anchorLocator whenever paginationConfig or initialLocator updates!
+        LaunchedEffect(activePaginated, anchorLocator) {
             val targetIdx = activePaginated.pageForLocator(anchorLocator).coerceIn(0, totalPages - 1)
-            if (!settings.verticalScroll && pagerState.currentPage != targetIdx) {
+            if (!settings.verticalScroll && pagerState.currentPage != targetIdx && !pagerState.isScrollInProgress) {
                 pagerState.scrollToPage(targetIdx)
             } else if (settings.verticalScroll) {
-                scrollListState.scrollToItem(anchorLocator.blockIndex.coerceIn(0, (document.primaryBody.blocks.size - 1).coerceAtLeast(0)))
+                val targetBlock = anchorLocator.blockIndex.coerceIn(0, (document.primaryBody.blocks.size - 1).coerceAtLeast(0))
+                if (scrollListState.firstVisibleItemIndex != targetBlock && !scrollListState.isScrollInProgress) {
+                    scrollListState.scrollToItem(targetBlock)
+                }
             }
+            syncedPaginated = activePaginated
         }
 
-        // Persist reading position whenever page settles
-        LaunchedEffect(pagerState, activePaginated, settings.verticalScroll) {
+        // Persist reading position & instant startup page snapshot whenever page settles
+        LaunchedEffect(pagerState, activePaginated, syncedPaginated, settings.verticalScroll, stickyStatusBarTopPx) {
+            if (syncedPaginated !== activePaginated) return@LaunchedEffect
+            fun publishSnapshot(pageIdx: Int, locator: BookLocator) {
+                val page = activePaginated.pages.getOrNull(pageIdx) ?: return
+                val prevP = activePaginated.pages.getOrNull(pageIdx - 1)
+                val nextP = activePaginated.pages.getOrNull(pageIdx + 1)
+                val neededAssetIds = buildSet {
+                    for (p in listOfNotNull(prevP, page, nextP)) {
+                        for (s in p.slices) {
+                            if (s.kind == PageSliceKind.IMAGE && s.imageId != null) add(s.imageId!!)
+                        }
+                    }
+                }
+                val refAssets = buildMap {
+                    for (id in neededAssetIds) {
+                        val resolved = document.extractedAssets[id]
+                            ?: document.extractedAssets.entries.firstOrNull { it.key.equals(id, true) }?.value
+                        if (resolved != null) put(id, resolved)
+                    }
+                }
+                onSaveInstantSnapshot(
+                    CachedReaderPageData(
+                        bookId = bookId,
+                        bookTitle = document.metadata.title,
+                        bookLang = document.metadata.lang,
+                        bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
+                        paginationConfig = activePaginated.config,
+                        statusBarTopPx = stickyStatusBarTopPx,
+                        anchorLocator = locator,
+                        currentPageIndex = pageIdx,
+                        totalPages = totalPages,
+                        currentPage = page,
+                        prevPage = prevP,
+                        nextPage = nextP,
+                        referencedAssets = refAssets,
+                    ),
+                )
+            }
+
             if (!settings.verticalScroll) {
                 snapshotFlow { pagerState.settledPage }
                     .distinctUntilChanged()
                     .collect { pageIdx ->
                         val page = activePaginated.pages.getOrNull(pageIdx) ?: return@collect
+                        if (pageIdx != initialPageIdx) {
+                            hasUserNavigated = true
+                        }
                         anchorLocator = page.startLocator
                         val progress = if (totalPages <= 1) 1f else (pageIdx + 1).toFloat() / totalPages.toFloat()
                         onSavePosition(page.startLocator, progress, pageIdx + 1, totalPages, page.chapterTitle)
+                        publishSnapshot(pageIdx, page.startLocator)
                     }
             } else {
                 snapshotFlow { scrollListState.firstVisibleItemIndex }
@@ -435,10 +681,11 @@ fun ReaderScreen(
                     .collect { blkIdx ->
                         val loc = BookLocator(0, blkIdx, 0)
                         anchorLocator = loc
-                        val pageIdx = activePaginated.pageForLocator(loc)
+                        val pageIdx = activePaginated.pageForLocator(loc).coerceIn(0, totalPages - 1)
                         val progress = if (totalPages <= 1) 1f else (pageIdx + 1).toFloat() / totalPages.toFloat()
                         val ch = activePaginated.pages.getOrNull(pageIdx)?.chapterTitle
                         onSavePosition(loc, progress, pageIdx + 1, totalPages, ch)
+                        publishSnapshot(pageIdx, loc)
                     }
             }
         }
@@ -460,6 +707,7 @@ fun ReaderScreen(
         fun turnPage(delta: Int) {
             val nextIdx = (pagerState.currentPage + delta).coerceIn(0, totalPages - 1)
             if (nextIdx == pagerState.currentPage) return
+            hasUserNavigated = true
             scope.launch {
                 if (useInstantPaging) {
                     pagerState.scrollToPage(nextIdx)
@@ -470,6 +718,7 @@ fun ReaderScreen(
         }
 
         fun jumpToLocator(loc: BookLocator) {
+            hasUserNavigated = true
             anchorLocator = loc
             val targetPage = activePaginated.pageForLocator(loc).coerceIn(0, totalPages - 1)
             scope.launch {
@@ -732,7 +981,9 @@ fun ReaderScreen(
                                 }
                                 RenderPageSliceItem(
                                     slice = pseudoSlice,
-                                    document = document,
+                                    extractedAssets = document.extractedAssets,
+                                    bookLang = document.metadata.lang,
+                                    bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                     palette = palette,
                                     settings = settings,
                                     bookFontFamily = composeBookFontFamily,
@@ -801,7 +1052,9 @@ fun ReaderScreen(
                                 PaginatedPageColumns(
                                     page = page,
                                     twoColumns = paginationConfig.twoColumns,
-                                    document = document,
+                                    extractedAssets = document.extractedAssets,
+                                    bookLang = document.metadata.lang,
+                                    bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                     palette = palette,
                                     settings = settings,
                                     bookFontFamily = composeBookFontFamily,
@@ -1125,6 +1378,203 @@ fun ReaderScreen(
     }
 }
 
+/**
+ * Uses Compose's own [TextMeasurer] with the exact same [TextStyle], [FontFamily], [Density]
+ * (including Android 14+ nonlinear font scaling), [LineBreak], [Hyphens], and [TextIndent]
+ * that [RenderPageSliceItem] renders — guaranteeing pixel-identical line counts and heights.
+ */
+private class ComposeTextBlockMeasurer(
+    fontFamilyResolver: FontFamily.Resolver,
+    private val density: Density,
+    layoutDirection: LayoutDirection,
+    private val bookFontFamily: FontFamily,
+    private val fallback: BlockLineMeasurer,
+) : BlockLineMeasurer {
+
+    private data class StyleKey(
+        val effSpBits: Int,
+        val lineHSpBits: Int,
+        val indentSpBits: Int,
+        val flags: Int,
+        val lang: String,
+    )
+
+    private val styleCache = HashMap<StyleKey, TextStyle>(32)
+    private val localeCache = HashMap<String, LocaleList>(4)
+
+    private val measurer = TextMeasurer(
+        defaultFontFamilyResolver = fontFamilyResolver,
+        defaultDensity = density,
+        defaultLayoutDirection = layoutDirection,
+        cacheSize = 0,
+    )
+
+    private fun obtainStyle(
+        effSp: Float,
+        lineHSp: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentSp: Float,
+        lang: String,
+    ): TextStyle {
+        val normLang = lang.ifBlank { "en" }
+        var flags = 0
+        if (bold) flags = flags or 1
+        if (italic) flags = flags or 2
+        if (monospace) flags = flags or 4
+        if (centered) flags = flags or 8
+        if (justified) flags = flags or 16
+        if (hyphenation) flags = flags or 32
+        val key = StyleKey(effSp.toBits(), lineHSp.toBits(), firstLineIndentSp.toBits(), flags, normLang)
+        styleCache[key]?.let { return it }
+
+        val locList = localeCache.getOrPut(normLang) { LocaleList(Locale(normLang)) }
+        val built = TextStyle(
+            fontFamily = if (monospace) FontFamily.Monospace else bookFontFamily,
+            fontSize = effSp.sp,
+            lineHeight = lineHSp.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            textAlign = when {
+                centered -> TextAlign.Center
+                justified -> TextAlign.Justify
+                else -> TextAlign.Start
+            },
+            textIndent = if (firstLineIndentSp > 0f) {
+                TextIndent(firstLine = firstLineIndentSp.sp)
+            } else {
+                TextIndent.None
+            },
+            hyphens = if (hyphenation && !centered && !monospace) Hyphens.Auto else Hyphens.None,
+            lineBreak = if (monospace || centered) LineBreak.Simple else LineBreak.Paragraph,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            localeList = locList,
+        )
+        styleCache[key] = built
+        return built
+    }
+
+    override fun measureTextLines(
+        text: String,
+        widthPx: Int,
+        fontSizePx: Float,
+        lineSpacingMultiplier: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        lang: String,
+        explicitLineHeightPx: Int?,
+        fontSizeSp: Float?,
+        firstLineIndentSp: Float,
+        justifyLastLine: Boolean,
+    ): List<MeasuredLine> {
+        val effSp = fontSizeSp ?: with(density) { fontSizePx.toSp().value }
+        val lineHSp = effSp * lineSpacingMultiplier
+        if (text.isEmpty()) {
+            val h = (explicitLineHeightPx ?: ceil(with(density) { lineHSp.sp.toPx() }).toInt()).coerceAtLeast(12)
+            return listOf(MeasuredLine(0, 0, h))
+        }
+        return runCatching {
+            val style = obtainStyle(
+                effSp = effSp,
+                lineHSp = lineHSp,
+                bold = bold,
+                italic = italic,
+                monospace = monospace,
+                centered = centered,
+                justified = justified,
+                hyphenation = hyphenation,
+                firstLineIndentSp = firstLineIndentSp,
+                lang = lang,
+            )
+            val safeWidthPx = widthPx.coerceAtLeast(64)
+            val useContinuationPhantom = justifyLastLine &&
+                justified &&
+                !centered &&
+                !monospace &&
+                text.isNotBlank() &&
+                !text.trimEnd(' ', '\t').endsWith('\n')
+
+            val result = if (useContinuationPhantom) {
+                val (augmented, placeholders) = buildJustifyLastLineInput(
+                    text = AnnotatedString(text),
+                    maxWidthPx = safeWidthPx,
+                    density = density,
+                )
+                measurer.measure(
+                    text = augmented,
+                    style = style,
+                    placeholders = placeholders,
+                    constraints = Constraints(maxWidth = safeWidthPx),
+                )
+            } else {
+                measurer.measure(
+                    text = text,
+                    style = style,
+                    constraints = Constraints(maxWidth = safeWidthPx),
+                )
+            }
+            val totalCount = result.lineCount
+            if (totalCount <= 0) {
+                return fallback.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace,
+                    centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
+                    fontSizeSp, firstLineIndentSp, justifyLastLine,
+                )
+            }
+            val effectiveCount = if (useContinuationPhantom) {
+                val lastVis = findLastNonWhitespaceIndex(text)
+                if (lastVis >= 0) {
+                    (result.getLineForOffset(lastVis) + 1).coerceIn(1, totalCount)
+                } else {
+                    totalCount
+                }
+            } else {
+                totalCount
+            }
+            val lines = ArrayList<MeasuredLine>(effectiveCount)
+            for (i in 0 until effectiveCount) {
+                val start = result.getLineStart(i).coerceAtMost(text.length)
+                val end = if (i == effectiveCount - 1) text.length else result.getLineStart(i + 1).coerceAtMost(text.length)
+                val h = ceil(result.getLineBottom(i) - result.getLineTop(i)).toInt().coerceAtLeast(1)
+                if (end > start) {
+                    lines += MeasuredLine(start, end, h)
+                }
+            }
+            if (lines.isEmpty()) {
+                fallback.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace,
+                    centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
+                    fontSizeSp, firstLineIndentSp, justifyLastLine,
+                )
+            } else {
+                lines
+            }
+        }.getOrElse {
+            fallback.measureTextLines(
+                text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace,
+                centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
+                fontSizeSp, firstLineIndentSp, justifyLastLine,
+            )
+        }
+    }
+}
+
+private fun resolveFallbackStatusBarHeightPx(context: Context): Int {
+    return runCatching {
+        val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resId > 0) context.resources.getDimensionPixelSize(resId) else 0
+    }.getOrDefault(0)
+}
+
 private fun readCurrentSystemBrightness(context: Context, fallback: Float): Float {
     val activity = context as? Activity
     val winB = activity?.window?.attributes?.screenBrightness ?: -1f
@@ -1172,7 +1622,9 @@ private fun handleCanvasZoneTap(
 private fun PaginatedPageColumns(
     page: ReflowPage,
     twoColumns: Boolean,
-    document: BookDocument,
+    extractedAssets: Map<String, String>,
+    bookLang: String,
+    bookCoverTitleBlockIndex: Int,
     palette: ReaderPalette,
     settings: ReaderSettings,
     bookFontFamily: FontFamily,
@@ -1203,7 +1655,9 @@ private fun PaginatedPageColumns(
                         col0.forEach { slice ->
                             RenderPageSliceItem(
                                 slice = slice,
-                                document = document,
+                                extractedAssets = extractedAssets,
+                                bookLang = bookLang,
+                                bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                 palette = palette,
                                 settings = settings,
                                 bookFontFamily = bookFontFamily,
@@ -1230,7 +1684,9 @@ private fun PaginatedPageColumns(
                         col1.forEach { slice ->
                             RenderPageSliceItem(
                                 slice = slice,
-                                document = document,
+                                extractedAssets = extractedAssets,
+                                bookLang = bookLang,
+                                bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                 palette = palette,
                                 settings = settings,
                                 bookFontFamily = bookFontFamily,
@@ -1258,7 +1714,9 @@ private fun PaginatedPageColumns(
                     page.slices.forEach { slice ->
                         RenderPageSliceItem(
                             slice = slice,
-                            document = document,
+                            extractedAssets = extractedAssets,
+                            bookLang = bookLang,
+                            bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                             palette = palette,
                             settings = settings,
                             bookFontFamily = bookFontFamily,
@@ -1285,7 +1743,9 @@ private fun PaginatedPageColumns(
 @Composable
 private fun RenderPageSliceItem(
     slice: PageElementSlice,
-    document: BookDocument,
+    extractedAssets: Map<String, String>,
+    bookLang: String,
+    bookCoverTitleBlockIndex: Int,
     palette: ReaderPalette,
     settings: ReaderSettings,
     bookFontFamily: FontFamily,
@@ -1308,8 +1768,8 @@ private fun RenderPageSliceItem(
 
         PageSliceKind.IMAGE -> {
             val path = slice.imageId?.let { id ->
-                document.extractedAssets[id]
-                    ?: document.extractedAssets.entries.firstOrNull { it.key.equals(id, true) }?.value
+                extractedAssets[id]
+                    ?: extractedAssets.entries.firstOrNull { it.key.equals(id, true) }?.value
             }
             val bmp = rememberOfflineBitmap(path)
             if (bmp != null && path != null) {
@@ -1398,7 +1858,8 @@ private fun RenderPageSliceItem(
             }
 
             val isBookCoverTitle = slice.kind == PageSliceKind.SECTION_TITLE &&
-                (document.primaryBody.blocks.getOrNull(slice.blockIndex) as? BlockNode.SectionTitleBlock)?.sectionId == "__book_title__"
+                bookCoverTitleBlockIndex >= 0 &&
+                slice.blockIndex == bookCoverTitleBlockIndex
             val isHeading = slice.kind == PageSliceKind.SECTION_TITLE || slice.kind == PageSliceKind.SUBTITLE
             val isCodeLine = slice.kind == PageSliceKind.CODE_LINE
             val isPoem = slice.kind == PageSliceKind.POEM
@@ -1452,71 +1913,197 @@ private fun RenderPageSliceItem(
                 else -> 0.dp
             }
 
-            var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+            val layoutResultRef = remember { arrayOfNulls<TextLayoutResult>(1) }
             var textOriginInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
 
-            Text(
-                text = displayAnnotated,
-                style = TextStyle(
-                    fontFamily = if (isCodeLine) FontFamily.Monospace else bookFontFamily,
-                    fontSize = effectiveFontSp,
-                    lineHeight = lineHeightSp,
-                    fontWeight = if (isHeading) FontWeight.Bold else FontWeight.Normal,
-                    fontStyle = if (isPoem) FontStyle.Italic else FontStyle.Normal,
-                    color = palette.bodyText,
-                    textAlign = textAlign,
-                    textIndent = if (firstLineIndentSp > 0f) {
-                        TextIndent(firstLine = firstLineIndentSp.sp)
-                    } else {
-                        TextIndent.None
-                    },
-                    hyphens = if (settings.hyphenation && !isHeading && !isCodeLine && !isPoem) {
-                        Hyphens.Auto
-                    } else {
-                        Hyphens.None
-                    },
-                    lineBreak = if (isCodeLine || isHeading) LineBreak.Simple else LineBreak.Paragraph,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    localeList = LocaleList(Locale(document.metadata.lang.ifBlank { "en" })),
-                ),
-                onTextLayout = { layoutResult = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = startPadding,
-                        end = endPadding,
-                        top = topGapDp,
-                        bottom = bottomGapDp,
-                    )
-                    .onGloballyPositioned { textOriginInRoot = it.positionInRoot() }
-                    .pointerInput(displayAnnotated, slice) {
-                        detectTapGestures(
-                            onTap = { tapPos ->
-                                val layout = layoutResult
-                                if (layout != null) {
-                                    val offset = layout.getOffsetForPosition(tapPos)
-                                    val hitNote = displayAnnotated.getStringAnnotations(
-                                        tag = "FOOTNOTE",
-                                        start = (offset - 3).coerceAtLeast(0),
-                                        end = (offset + 3).coerceAtMost(displayAnnotated.length),
-                                    ).firstOrNull()
-                                    if (hitNote != null) {
-                                        onTapFootnote(hitNote.item)
-                                        return@detectTapGestures
-                                    }
-                                }
-                                onTapNonLink(textOriginInRoot + tapPos)
-                            },
-                            onLongPress = { longPos ->
-                                val charOff = (layoutResult?.getOffsetForPosition(longPos) ?: 0) +
-                                    if (trimLeadingAuthorNewline) 1 else 0
-                                onLongPressSlice(charOff)
-                            },
-                        )
-                    },
+            val textStyle = TextStyle(
+                fontFamily = if (isCodeLine) FontFamily.Monospace else bookFontFamily,
+                fontSize = effectiveFontSp,
+                lineHeight = lineHeightSp,
+                fontWeight = if (isHeading) FontWeight.Bold else FontWeight.Normal,
+                fontStyle = if (isPoem) FontStyle.Italic else FontStyle.Normal,
+                color = palette.bodyText,
+                textAlign = textAlign,
+                textIndent = if (firstLineIndentSp > 0f) {
+                    TextIndent(firstLine = firstLineIndentSp.sp)
+                } else {
+                    TextIndent.None
+                },
+                hyphens = if (settings.hyphenation && !isHeading && !isCodeLine && !isPoem) {
+                    Hyphens.Auto
+                } else {
+                    Hyphens.None
+                },
+                lineBreak = if (isCodeLine || isHeading) LineBreak.Simple else LineBreak.Paragraph,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                localeList = LocaleList(Locale(bookLang.ifBlank { "en" })),
             )
+
+            val textModifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = startPadding,
+                    end = endPadding,
+                    top = topGapDp,
+                    bottom = bottomGapDp,
+                )
+                .onGloballyPositioned { textOriginInRoot = it.positionInRoot() }
+                .pointerInput(displayAnnotated, slice) {
+                    detectTapGestures(
+                        onTap = { tapPos ->
+                            val layout = layoutResultRef[0]
+                            if (layout != null) {
+                                val offset = layout.getOffsetForPosition(tapPos)
+                                    .coerceIn(0, displayAnnotated.length)
+                                val hitNote = displayAnnotated.getStringAnnotations(
+                                    tag = "FOOTNOTE",
+                                    start = (offset - 3).coerceAtLeast(0),
+                                    end = (offset + 3).coerceAtMost(displayAnnotated.length),
+                                ).firstOrNull()
+                                if (hitNote != null) {
+                                    onTapFootnote(hitNote.item)
+                                    return@detectTapGestures
+                                }
+                            }
+                            onTapNonLink(textOriginInRoot + tapPos)
+                        },
+                        onLongPress = { longPos ->
+                            val clampedLocal = (layoutResultRef[0]?.getOffsetForPosition(longPos) ?: 0)
+                                .coerceIn(0, (displayAnnotated.length - 1).coerceAtLeast(0))
+                            val charOff = clampedLocal + if (trimLeadingAuthorNewline) 1 else 0
+                            onLongPressSlice(charOff)
+                        },
+                    )
+                }
+
+            val justifyLastLine = shouldJustify &&
+                slice.continuesOnNextPage &&
+                displayAnnotated.text.isNotBlank() &&
+                !displayAnnotated.text.trimEnd(' ', '\t').endsWith('\n')
+
+            if (justifyLastLine) {
+                JustifiedContinuationText(
+                    displayAnnotated = displayAnnotated,
+                    style = textStyle,
+                    onTextLayout = { layoutResultRef[0] = it },
+                    modifier = textModifier,
+                )
+            } else {
+                Text(
+                    text = displayAnnotated,
+                    style = textStyle,
+                    onTextLayout = { layoutResultRef[0] = it },
+                    modifier = textModifier,
+                )
+            }
         }
     }
+}
+
+private const val JUSTIFY_PHANTOM_CHAR = "\uFFFC"
+
+private fun findLastNonWhitespaceIndex(text: String): Int {
+    for (i in text.length - 1 downTo 0) {
+        if (!text[i].isWhitespace()) return i
+    }
+    return -1
+}
+
+private fun buildJustifyLastLineInput(
+    text: AnnotatedString,
+    maxWidthPx: Int,
+    density: Density,
+): Pair<AnnotatedString, List<AnnotatedString.Range<Placeholder>>> {
+    val raw = text.text
+    val needsSpace = raw.isNotEmpty() && raw.last() != ' ' && raw.last() != '\t'
+    val placeholderStart = raw.length + if (needsSpace) 1 else 0
+    val augmented = buildAnnotatedString {
+        append(text)
+        if (needsSpace) append(' ')
+        append(JUSTIFY_PHANTOM_CHAR)
+    }
+    var placeholderWidthSp = with(density) { (maxWidthPx - 2).coerceAtLeast(16).toSp() }
+    if (with(density) { placeholderWidthSp.toPx() } > maxWidthPx) {
+        placeholderWidthSp = with(density) { (maxWidthPx - 8).coerceAtLeast(16).toSp() }
+    }
+    val placeholders = listOf(
+        AnnotatedString.Range(
+            item = Placeholder(
+                width = placeholderWidthSp,
+                height = 1.sp,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextBottom,
+            ),
+            start = placeholderStart,
+            end = placeholderStart + 1,
+        ),
+    )
+    return augmented to placeholders
+}
+
+/**
+ * Renders a justified paragraph slice that continues onto the next page/column so that
+ * its final visible line is justified flush to the right margin rather than left-aligned
+ * as a paragraph ending. A single invisible full-width inline placeholder forces Android's
+ * StaticLayout to treat the last real line as an interior line, and the extra phantom line
+ * is excluded from both the reported layout height and the clipped draw bounds.
+ */
+@Composable
+private fun JustifiedContinuationText(
+    displayAnnotated: AnnotatedString,
+    style: TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val lastVisibleCharIdx = remember(displayAnnotated) {
+        findLastNonWhitespaceIndex(displayAnnotated.text)
+    }
+    val latestOnTextLayout by rememberUpdatedState(onTextLayout)
+    val drawnResultRef = remember { arrayOfNulls<TextLayoutResult>(1) }
+
+    val measurePolicy = remember(displayAnnotated, style, textMeasurer, density, lastVisibleCharIdx) {
+        MeasurePolicy { _, constraints ->
+            val maxWidthPx = constraints.maxWidth.coerceAtLeast(64)
+            val (augmented, placeholders) = buildJustifyLastLineInput(
+                text = displayAnnotated,
+                maxWidthPx = maxWidthPx,
+                density = density,
+            )
+            val result = textMeasurer.measure(
+                text = augmented,
+                style = style,
+                placeholders = placeholders,
+                constraints = Constraints(maxWidth = maxWidthPx),
+            )
+            val lastRealLine = if (lastVisibleCharIdx >= 0 && result.lineCount > 0) {
+                result.getLineForOffset(lastVisibleCharIdx).coerceIn(0, result.lineCount - 1)
+            } else {
+                (result.lineCount - 1).coerceAtLeast(0)
+            }
+            val visibleHeightPx = if (result.lineCount > 0) {
+                ceil(result.getLineBottom(lastRealLine)).toInt().coerceAtLeast(1)
+            } else {
+                0
+            }
+            drawnResultRef[0] = result
+            latestOnTextLayout(result)
+            layout(width = maxWidthPx, height = visibleHeightPx) {}
+        }
+    }
+
+    Layout(
+        measurePolicy = measurePolicy,
+        modifier = modifier
+            .semantics { text = displayAnnotated }
+            .clipToBounds()
+            .drawBehind {
+                // Capture displayAnnotated and style so theme/highlight updates always invalidate draw
+                if (displayAnnotated.isEmpty() && style.color == Color.Unspecified) return@drawBehind
+                val result = drawnResultRef[0] ?: return@drawBehind
+                drawText(textLayoutResult = result)
+            },
+    )
 }
 
 private fun buildSliceAnnotatedString(

@@ -33,6 +33,7 @@ data class SeriesEntity(
         Index(value = ["series_id"]),
         Index(value = ["last_read_at"]),
         Index(value = ["imported_at"]),
+        Index(value = ["source_uri"]),
     ],
 )
 data class BookEntity(
@@ -64,6 +65,10 @@ data class BookEntity(
     @ColumnInfo(name = "is_finished") val isFinished: Boolean = false,
     @ColumnInfo(name = "imported_at") val importedAt: Long = 0L,
     @ColumnInfo(name = "last_read_at") val lastReadAt: Long = 0L,
+    @ColumnInfo(name = "source_uri") val sourceUri: String? = null,
+    @ColumnInfo(name = "source_last_modified") val sourceLastModified: Long = 0L,
+    @ColumnInfo(name = "source_size") val sourceSize: Long = 0L,
+    @ColumnInfo(name = "content_revision") val contentRevision: Int = 1,
 )
 
 @Entity(

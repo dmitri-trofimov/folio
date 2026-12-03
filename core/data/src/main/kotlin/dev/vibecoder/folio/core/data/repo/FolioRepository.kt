@@ -32,7 +32,11 @@ import dev.vibecoder.folio.core.parser.DomBinaryCache
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -42,8 +46,23 @@ class FolioRepository(
     private val database: FolioDatabase,
     val importManager: BookImportManager,
     private val parserEngine: BookParserEngine = BookParserEngine(),
+    val startupCache: ReaderStartupCacheStore? = null,
 ) {
     private val dao = database.folioDao()
+    private val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val docCacheLock = Any()
+    private val docMemoryCache = object : LinkedHashMap<String, BookDocument>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BookDocument>?): Boolean =
+            size > 2
+    }
+    private val inFlightDocLoads = HashMap<String, Deferred<BookDocument?>>()
+
+    init {
+        importManager.onBeforeBookUpdated = { bookId ->
+            evictTransientBookCaches(bookId)
+        }
+    }
 
     val allBooks: Flow<List<LibraryBook>> = dao.observeAllBooksWithRelations().map { rows ->
         rows.map { it.toDomain() }
@@ -188,22 +207,54 @@ class FolioRepository(
         }
     }
 
-    suspend fun loadBookDocument(bookId: String): BookDocument? = withContext(Dispatchers.IO) {
-        val cacheFile = importManager.domCacheFile(bookId)
-        val cached = DomBinaryCache.read(cacheFile)
-        if (cached != null) return@withContext cached
+    fun getBookDocumentInMemory(bookId: String): BookDocument? = synchronized(docCacheLock) {
+        docMemoryCache[bookId]
+    }
 
-        val rel = dao.getBookById(bookId) ?: return@withContext null
-        val bookFile = File(rel.book.filePath)
-        if (!bookFile.exists()) return@withContext null
-
-        val parsed = parserEngine.parseFile(bookFile, importManager.bookImagesDir(bookId))
-        if (parsed is BookParseResult.Success) {
-            DomBinaryCache.write(cacheFile, parsed.document)
-            parsed.document
-        } else {
-            null
+    fun prefetchBookDocument(bookId: String) {
+        synchronized(docCacheLock) {
+            if (docMemoryCache.containsKey(bookId) || inFlightDocLoads.containsKey(bookId)) return
+            inFlightDocLoads[bookId] = preloadScope.async { loadBookDocumentInternal(bookId) }
         }
+    }
+
+    suspend fun loadBookDocument(bookId: String): BookDocument? {
+        val deferred = synchronized(docCacheLock) {
+            docMemoryCache[bookId]?.let { return it }
+            inFlightDocLoads[bookId] ?: preloadScope.async { loadBookDocumentInternal(bookId) }
+                .also { inFlightDocLoads[bookId] = it }
+        }
+        return deferred.await()
+    }
+
+    private suspend fun loadBookDocumentInternal(bookId: String): BookDocument? = withContext(Dispatchers.IO) {
+        try {
+            val cacheFile = importManager.domCacheFile(bookId)
+            val cached = DomBinaryCache.read(cacheFile)
+            if (cached != null) {
+                synchronized(docCacheLock) { docMemoryCache[bookId] = cached }
+                return@withContext cached
+            }
+
+            val rel = dao.getBookById(bookId) ?: return@withContext null
+            val bookFile = File(rel.book.filePath)
+            if (!bookFile.exists()) return@withContext null
+
+            val parsed = parserEngine.parseFile(bookFile, importManager.bookImagesDir(bookId))
+            if (parsed is BookParseResult.Success) {
+                DomBinaryCache.write(cacheFile, parsed.document)
+                synchronized(docCacheLock) { docMemoryCache[bookId] = parsed.document }
+                parsed.document
+            } else {
+                null
+            }
+        } finally {
+            synchronized(docCacheLock) { inFlightDocLoads.remove(bookId) }
+        }
+    }
+
+    suspend fun isBookActiveAndUnarchived(bookId: String): Boolean = withContext(Dispatchers.IO) {
+        dao.countActiveBookById(bookId) > 0
     }
 
     suspend fun getReadingPosition(bookId: String): ReadingPosition? = withContext(Dispatchers.IO) {
@@ -254,11 +305,15 @@ class FolioRepository(
 
     suspend fun toggleArchived(bookId: String, archived: Boolean) = withContext(Dispatchers.IO) {
         dao.setBookArchived(bookId, archived)
+        if (archived) {
+            startupCache?.invalidateBook(bookId)
+        }
     }
 
     suspend fun markFinishedOrReset(bookId: String, finished: Boolean) = withContext(Dispatchers.IO) {
         dao.setBookFinished(bookId, finished)
         if (!finished) {
+            startupCache?.clearPageDataForBookAsync(bookId)
             val pos = dao.getReadingPosition(bookId)
             if (pos != null) {
                 dao.upsertReadingPosition(
@@ -276,12 +331,94 @@ class FolioRepository(
     }
 
     suspend fun deleteBook(bookId: String) = withContext(Dispatchers.IO) {
+        synchronized(docCacheLock) {
+            docMemoryCache.remove(bookId)
+            inFlightDocLoads.remove(bookId)?.cancel()
+        }
+        startupCache?.invalidateBook(bookId)
         val rel = dao.getBookById(bookId)
         dao.deleteBookById(bookId)
         database.deleteFtsEntry(bookId)
         importManager.domCacheFile(bookId).delete()
         rel?.book?.coverPath?.let { File(it).delete() }
         File(importManager.booksStorageRoot(), bookId).deleteRecursively()
+    }
+
+    /**
+     * Evicts RAM document cache + pagination/snapshot caches after [bookId] was re-parsed in-place
+     * (keeping the freshly written DOM binary cache intact).
+     */
+    suspend fun evictTransientBookCaches(bookId: String) = withContext(Dispatchers.IO) {
+        synchronized(docCacheLock) {
+            docMemoryCache.remove(bookId)
+            inFlightDocLoads.remove(bookId)?.cancel()
+        }
+        startupCache?.clearBookCachesSync(bookId, preserveNavigationState = true)
+    }
+
+    /**
+     * Clears ALL caches for a single book (RAM DOM, disk DOM, pagination RAM+disk, instant snapshot)
+     * and bumps content_revision so an open ReaderScreen immediately re-parses and re-paginates.
+     */
+    suspend fun clearBookCache(bookId: String, bumpRevision: Boolean = true) = withContext(Dispatchers.IO) {
+        synchronized(docCacheLock) {
+            docMemoryCache.remove(bookId)
+            inFlightDocLoads.remove(bookId)?.cancel()
+        }
+        runCatching { importManager.domCacheFile(bookId).delete() }
+        startupCache?.clearBookCachesSync(bookId, preserveNavigationState = true)
+        if (bumpRevision) {
+            dao.incrementContentRevision(bookId)
+        }
+    }
+
+    /**
+     * Clears ALL caches across Folio (RAM DOM, disk parsed_dom, pagination RAM+disk, instant snapshot)
+     * without touching books, reading positions, bookmarks, quotes, shelves, or preferences.
+     */
+    suspend fun clearAllCaches(bumpRevisions: Boolean = true) = withContext(Dispatchers.IO) {
+        synchronized(docCacheLock) {
+            docMemoryCache.clear()
+            inFlightDocLoads.values.forEach { it.cancel() }
+            inFlightDocLoads.clear()
+        }
+        runCatching {
+            importManager.domCacheRoot().listFiles()?.forEach { it.delete() }
+        }
+        startupCache?.clearAllCaches()
+        if (bumpRevisions) {
+            dao.incrementAllContentRevisions()
+        }
+    }
+
+    /**
+     * Fast-checks whether [bookId]'s source file changed on disk/SAF.
+     * If changed, reloads in-place, evicts stale pagination/RAM caches, and returns true.
+     */
+    suspend fun refreshBookFromSource(
+        bookId: String,
+        allowWatchedFolderLink: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val reloaded = importManager.checkAndReloadBookIfChanged(
+            bookId = bookId,
+            allowWatchedFolderLink = allowWatchedFolderLink,
+        )
+        if (reloaded) {
+            evictTransientBookCaches(bookId)
+        }
+        reloaded
+    }
+
+    suspend fun rescanWatchedFoldersAndRefresh(): WatchedFolderScanSummary = withContext(Dispatchers.IO) {
+        val summary = importManager.rescanAllWatchedFolders()
+        for (bookId in summary.updatedBookIds) {
+            evictTransientBookCaches(bookId)
+        }
+        summary
+    }
+
+    suspend fun findBooksByFileName(fileName: String): List<String> = withContext(Dispatchers.IO) {
+        dao.getBooksByOriginalFileName(fileName).map { it.id }
     }
 
     suspend fun addBookmark(
@@ -503,6 +640,8 @@ class FolioRepository(
                 currentChapterTitle = position?.chapterTitle,
                 bookmarkCount = bookmarks.size,
                 quoteCount = quotes.size,
+                sourceUri = b.sourceUri,
+                contentRevision = b.contentRevision,
             )
         }
 

@@ -18,8 +18,10 @@ import dev.vibecoder.folio.core.domain.AuthorSummary
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookmarkItem
+import dev.vibecoder.folio.core.domain.CachedReaderPageData
 import dev.vibecoder.folio.core.domain.ImportOutcome
 import dev.vibecoder.folio.core.domain.LibraryBook
+import dev.vibecoder.folio.core.domain.PaginatedBook
 import dev.vibecoder.folio.core.domain.QuoteNoteItem
 import dev.vibecoder.folio.core.domain.ReaderSettings
 import dev.vibecoder.folio.core.domain.ReadingGoalConfig
@@ -28,6 +30,7 @@ import dev.vibecoder.folio.core.domain.ReadingSessionItem
 import dev.vibecoder.folio.core.domain.SeriesSummary
 import dev.vibecoder.folio.core.domain.ShelfItem
 import dev.vibecoder.folio.core.domain.WatchedFolderItem
+import dev.vibecoder.folio.ui.components.OfflineBitmapCache
 import dev.vibecoder.folio.ui.navigation.FolioScreen
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
 import dev.vibecoder.folio.ui.navigation.RootTab
@@ -57,23 +60,51 @@ sealed interface UiMessageEvent {
     data class ImportFailed(val fileName: String) : UiMessageEvent
     data object BookmarkAdded : UiMessageEvent
     data object BookmarkRemoved : UiMessageEvent
+    data object CacheCleared : UiMessageEvent
+    data class BookReloaded(val count: Int) : UiMessageEvent
 }
 
 class FolioViewModel(
     val container: AppContainer,
+    hasLaunchDeepLink: Boolean = false,
 ) : ViewModel() {
 
     private val repo = container.repository
     private val prefs = container.preferences
+    private val startupCache = container.startupCache
+    private val bootSnapshot = startupCache.latestSnapshot ?: container.initialSnapshot
+
+    private val initialPrefsState: AppPreferencesState = if (bootSnapshot != null) {
+        AppPreferencesState(
+            appThemeMode = bootSnapshot.appThemeMode,
+            activeBookId = bootSnapshot.activeBookId,
+            lastScreenWasReader = bootSnapshot.lastScreenWasReader,
+            readerSettings = bootSnapshot.readerSettings,
+        )
+    } else {
+        AppPreferencesState()
+    }
+
+    private val bootReaderBookId: String? = if (!hasLaunchDeepLink && bootSnapshot?.lastScreenWasReader == true) {
+        (bootSnapshot.activeBookId ?: bootSnapshot.pageData?.bookId)?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
 
     private val _selectedTab = MutableStateFlow(RootTab.MY_BOOKS)
     val selectedTab: StateFlow<RootTab> = _selectedTab.asStateFlow()
 
-    private val _backStack = MutableStateFlow<List<FolioScreen>>(listOf(FolioScreen.HomeTabs))
+    private val _backStack = MutableStateFlow<List<FolioScreen>>(
+        if (bootReaderBookId != null) {
+            listOf(FolioScreen.HomeTabs, FolioScreen.Reader(bootReaderBookId))
+        } else {
+            listOf(FolioScreen.HomeTabs)
+        },
+    )
     val backStack: StateFlow<List<FolioScreen>> = _backStack.asStateFlow()
 
     private var startupRestored = false
-    private val _startupReady = MutableStateFlow(false)
+    private val _startupReady = MutableStateFlow(hasLaunchDeepLink || bootSnapshot != null)
     val startupReady: StateFlow<Boolean> = _startupReady.asStateFlow()
 
     fun restoreInitialDestinationIfNeeded(hasLaunchDeepLink: Boolean) {
@@ -85,16 +116,35 @@ class FolioViewModel(
         }
         viewModelScope.launch {
             runCatching {
+                if (bootReaderBookId != null) {
+                    // Already rendered Frame 1 from instant snapshot; verify in background that book still exists
+                    val exists = repo.isBookActiveAndUnarchived(bootReaderBookId)
+                    if (!exists) {
+                        prefs.setLastScreenWasReader(false)
+                        startupCache.invalidateBook(bootReaderBookId)
+                        if (_backStack.value.lastOrNull() == FolioScreen.Reader(bootReaderBookId)) {
+                            _backStack.value = listOf(FolioScreen.HomeTabs)
+                        }
+                    }
+                    return@runCatching
+                }
+
                 val persisted = prefs.state.first()
                 val activeId = persisted.activeBookId
                 if (persisted.lastScreenWasReader && !activeId.isNullOrBlank()) {
-                    val books = repo.allBooks.first()
-                    val target = books.firstOrNull { it.id == activeId && !it.isArchived }
-                    if (target != null && _backStack.value == listOf(FolioScreen.HomeTabs)) {
-                        _backStack.value = listOf(FolioScreen.HomeTabs, FolioScreen.Reader(target.id))
-                    } else if (target == null) {
+                    val exists = repo.isBookActiveAndUnarchived(activeId)
+                    if (exists && _backStack.value == listOf(FolioScreen.HomeTabs)) {
+                        repo.prefetchBookDocument(activeId)
+                        _backStack.value = listOf(FolioScreen.HomeTabs, FolioScreen.Reader(activeId))
+                    } else if (!exists) {
                         prefs.setLastScreenWasReader(false)
+                        startupCache.updateNavigationStateAsync(lastScreenWasReader = false)
                     }
+                } else if (bootSnapshot == null) {
+                    startupCache.updateNavigationStateAsync(
+                        lastScreenWasReader = false,
+                        activeBookId = activeId,
+                    )
                 }
             }
             _startupReady.value = true
@@ -107,7 +157,7 @@ class FolioViewModel(
     val preferencesState: StateFlow<AppPreferencesState> = prefs.state.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        AppPreferencesState(),
+        initialPrefsState,
     )
 
     val allBooks: StateFlow<List<LibraryBook>> = repo.allBooks.stateIn(
@@ -261,6 +311,7 @@ class FolioViewModel(
         }
         _selectedTab.value = tab
         _backStack.value = listOf(FolioScreen.HomeTabs)
+        startupCache.updateNavigationStateAsync(lastScreenWasReader = false)
         viewModelScope.launch {
             prefs.setLastScreenWasReader(false)
         }
@@ -276,6 +327,7 @@ class FolioViewModel(
         val nextStack = current.dropLast(1)
         _backStack.value = nextStack
         if (current.lastOrNull() is FolioScreen.Reader && nextStack.lastOrNull() !is FolioScreen.Reader) {
+            startupCache.updateNavigationStateAsync(lastScreenWasReader = false)
             viewModelScope.launch {
                 prefs.setLastScreenWasReader(false)
             }
@@ -288,6 +340,8 @@ class FolioViewModel(
     }
 
     fun openReader(bookId: String, initialListsTab: ReaderListsTab? = null) {
+        repo.prefetchBookDocument(bookId)
+        startupCache.updateNavigationStateAsync(lastScreenWasReader = true, activeBookId = bookId)
         viewModelScope.launch {
             prefs.setActiveBookId(bookId)
             prefs.setLastScreenWasReader(true)
@@ -311,11 +365,18 @@ class FolioViewModel(
         if (uris.isEmpty()) return
         viewModelScope.launch {
             var importedCount = 0
+            var updatedCount = 0
             var firstImportedBookId: String? = null
             for (uri in uris) {
                 when (val outcome = repo.importManager.importFromUri(uri)) {
                     is ImportOutcome.Imported -> {
-                        importedCount++
+                        if (outcome.updatedInPlace) {
+                            repo.evictTransientBookCaches(outcome.bookId)
+                            OfflineBitmapCache.evictBook(outcome.bookId)
+                            updatedCount++
+                        } else {
+                            importedCount++
+                        }
                         if (firstImportedBookId == null) firstImportedBookId = outcome.bookId
                     }
                     is ImportOutcome.Failed -> {
@@ -323,11 +384,15 @@ class FolioViewModel(
                     }
                 }
             }
-            if (importedCount > 0) {
+            if (importedCount > 0 || updatedCount > 0) {
                 if (preferencesState.value.activeBookId == null && firstImportedBookId != null) {
                     prefs.setActiveBookId(firstImportedBookId)
                 }
-                _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(importedCount))
+                if (importedCount > 0) {
+                    _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(importedCount))
+                } else if (updatedCount > 0) {
+                    _uiEvents.tryEmit(UiMessageEvent.BookReloaded(updatedCount))
+                }
                 if (openFirstWhenSingle && uris.size == 1 && firstImportedBookId != null) {
                     openReader(firstImportedBookId)
                 }
@@ -397,10 +462,131 @@ class FolioViewModel(
                         }
                         if (bookId != null) openReader(bookId, listTab)
                     }
+                    "clear-cache" -> {
+                        val bookId = uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+                        clearCache(bookId = bookId, showToast = true)
+                    }
+                    "reload" -> {
+                        val bookId = uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
+                        val fileName = uri.getQueryParameter("file")?.takeIf { it.isNotBlank() }
+                        val path = uri.getQueryParameter("path")?.takeIf { it.isNotBlank() }
+                        reloadFromSources(bookId = bookId, fileName = fileName, path = path, showToast = true)
+                    }
                 }
             }
         } else if (uri.scheme == "content" || uri.scheme == "file") {
             importDocumentUris(listOf(uri), openFirstWhenSingle = true)
+        }
+    }
+
+    fun checkBookSourceUpdate(bookId: String, allowWatchedFolderLink: Boolean = false) {
+        viewModelScope.launch {
+            val reloaded = repo.refreshBookFromSource(
+                bookId = bookId,
+                allowWatchedFolderLink = allowWatchedFolderLink,
+            )
+            if (reloaded) {
+                OfflineBitmapCache.evictBook(bookId)
+            }
+        }
+    }
+
+    fun clearCache(bookId: String? = null, showToast: Boolean = true) {
+        viewModelScope.launch {
+            if (!bookId.isNullOrBlank()) {
+                OfflineBitmapCache.evictBook(bookId)
+                repo.clearBookCache(bookId, bumpRevision = true)
+            } else {
+                OfflineBitmapCache.clear()
+                repo.clearAllCaches(bumpRevisions = true)
+            }
+            if (showToast) {
+                _uiEvents.tryEmit(UiMessageEvent.CacheCleared)
+            }
+        }
+    }
+
+    fun reloadFromSources(
+        bookId: String? = null,
+        fileName: String? = null,
+        path: String? = null,
+        showToast: Boolean = true,
+    ) {
+        viewModelScope.launch {
+            var reloadedCount = 0
+            var newlyImportedCount = 0
+            when {
+                !path.isNullOrBlank() -> {
+                    val file = File(path)
+                    if (file.isDirectory) {
+                        val outcomes = repo.importManager.scanDirectoryFiles(file)
+                        for (outcome in outcomes.filterIsInstance<ImportOutcome.Imported>()) {
+                            if (outcome.updatedInPlace) {
+                                repo.evictTransientBookCaches(outcome.bookId)
+                                OfflineBitmapCache.evictBook(outcome.bookId)
+                                reloadedCount++
+                            } else if (!outcome.alreadyExisted) {
+                                newlyImportedCount++
+                            }
+                        }
+                    } else if (file.isFile) {
+                        when (val outcome = repo.importManager.importFromFile(file)) {
+                            is ImportOutcome.Imported -> {
+                                if (outcome.updatedInPlace) {
+                                    repo.evictTransientBookCaches(outcome.bookId)
+                                    OfflineBitmapCache.evictBook(outcome.bookId)
+                                    reloadedCount++
+                                } else if (!outcome.alreadyExisted) {
+                                    newlyImportedCount++
+                                }
+                            }
+                            is ImportOutcome.Failed -> Unit
+                        }
+                    }
+                }
+                !bookId.isNullOrBlank() -> {
+                    if (repo.refreshBookFromSource(bookId, allowWatchedFolderLink = true)) {
+                        OfflineBitmapCache.evictBook(bookId)
+                        reloadedCount++
+                    }
+                }
+                !fileName.isNullOrBlank() -> {
+                    val matchingIds = repo.findBooksByFileName(fileName)
+                    for (id in matchingIds) {
+                        if (repo.refreshBookFromSource(id, allowWatchedFolderLink = true)) {
+                            OfflineBitmapCache.evictBook(id)
+                            reloadedCount++
+                        }
+                    }
+                    if (matchingIds.isEmpty()) {
+                        val summary = repo.rescanWatchedFoldersAndRefresh()
+                        summary.updatedBookIds.forEach { OfflineBitmapCache.evictBook(it) }
+                        reloadedCount += summary.updatedBookIds.size
+                        newlyImportedCount += summary.newlyImported
+                    }
+                }
+                else -> {
+                    val summary = repo.rescanWatchedFoldersAndRefresh()
+                    summary.updatedBookIds.forEach { OfflineBitmapCache.evictBook(it) }
+                    reloadedCount += summary.updatedBookIds.size
+                    newlyImportedCount += summary.newlyImported
+                    val activeId = (_backStack.value.lastOrNull() as? FolioScreen.Reader)?.bookId
+                        ?: preferencesState.value.activeBookId
+                    if (!activeId.isNullOrBlank() && activeId !in summary.updatedBookIds) {
+                        if (repo.refreshBookFromSource(activeId, allowWatchedFolderLink = true)) {
+                            OfflineBitmapCache.evictBook(activeId)
+                            reloadedCount++
+                        }
+                    }
+                }
+            }
+            if (showToast) {
+                if (reloadedCount > 0) {
+                    _uiEvents.tryEmit(UiMessageEvent.BookReloaded(reloadedCount))
+                } else if (newlyImportedCount > 0) {
+                    _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(newlyImportedCount))
+                }
+            }
         }
     }
 
@@ -412,15 +598,28 @@ class FolioViewModel(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-            val count = repo.importManager.addAndScanWatchedFolder(treeUri)
-            if (count > 0) _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(count))
+            val summary = repo.importManager.addAndScanWatchedFolder(treeUri)
+            summary.updatedBookIds.forEach { id ->
+                repo.evictTransientBookCaches(id)
+                OfflineBitmapCache.evictBook(id)
+            }
+            if (summary.newlyImported > 0) {
+                _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(summary.newlyImported))
+            } else if (summary.updatedBookIds.isNotEmpty()) {
+                _uiEvents.tryEmit(UiMessageEvent.BookReloaded(summary.updatedBookIds.size))
+            }
         }
     }
 
     fun rescanWatchedFolders() {
         viewModelScope.launch {
-            val count = repo.importManager.rescanAllWatchedFolders()
-            if (count > 0) _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(count))
+            val summary = repo.rescanWatchedFoldersAndRefresh()
+            summary.updatedBookIds.forEach { OfflineBitmapCache.evictBook(it) }
+            if (summary.newlyImported > 0) {
+                _uiEvents.tryEmit(UiMessageEvent.ImportedBooks(summary.newlyImported))
+            } else if (summary.updatedBookIds.isNotEmpty()) {
+                _uiEvents.tryEmit(UiMessageEvent.BookReloaded(summary.updatedBookIds.size))
+            }
         }
     }
 
@@ -434,8 +633,33 @@ class FolioViewModel(
     fun observeQuotes(bookId: String, title: String, author: String): Flow<List<QuoteNoteItem>> =
         repo.observeQuotesForBook(bookId, title, author)
 
+    fun getBookDocumentInMemory(bookId: String): BookDocument? = repo.getBookDocumentInMemory(bookId)
     suspend fun loadBookDocument(bookId: String): BookDocument? = repo.loadBookDocument(bookId)
     suspend fun getReadingPosition(bookId: String): ReadingPosition? = repo.getReadingPosition(bookId)
+
+    fun getInstantPageData(bookId: String): CachedReaderPageData? =
+        startupCache.latestSnapshot?.pageData?.takeIf { it.bookId == bookId }
+
+    fun saveInstantPageSnapshot(bookId: String, pageData: CachedReaderPageData) {
+        val pref = preferencesState.value
+        startupCache.savePageSnapshotAsync(
+            bookId = bookId,
+            appThemeMode = pref.appThemeMode,
+            readerSettings = pref.readerSettings,
+            pageData = pageData,
+            lastScreenWasReader = _backStack.value.lastOrNull() is FolioScreen.Reader,
+        )
+    }
+
+    fun getPaginatedInMemory(bookId: String, configHash: String): PaginatedBook? =
+        startupCache.getPaginatedInMemory(bookId, configHash)
+
+    suspend fun loadCachedPagination(bookId: String, configHash: String): PaginatedBook? =
+        startupCache.getOrLoadPaginated(bookId, configHash)
+
+    fun saveCachedPagination(bookId: String, paginated: PaginatedBook) {
+        startupCache.putPaginated(bookId, paginated)
+    }
 
     fun saveReadingPosition(
         bookId: String,
@@ -563,15 +787,22 @@ class FolioViewModel(
     }
 
     fun setAppThemeMode(mode: AppThemeMode) {
+        startupCache.updateThemeModeAsync(mode)
         viewModelScope.launch { prefs.setAppThemeMode(mode) }
     }
 
     fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
-        viewModelScope.launch { prefs.updateReaderSettings(transform) }
+        viewModelScope.launch {
+            val updated = prefs.updateReaderSettings(transform)
+            startupCache.updateReaderSettingsAsync(updated)
+        }
     }
 
     fun resetReaderSettings() {
-        viewModelScope.launch { prefs.resetReaderSettings() }
+        viewModelScope.launch {
+            val updated = prefs.resetReaderSettings()
+            startupCache.updateReaderSettingsAsync(updated)
+        }
     }
 
     fun updateReadingGoal(config: ReadingGoalConfig) {
@@ -582,7 +813,8 @@ class FolioViewModel(
         viewModelScope.launch {
             val importedName = container.fontRegistry.importCustomFont(uri)
             if (importedName != null) {
-                prefs.updateReaderSettings { it.copy(fontFamily = importedName) }
+                val updated = prefs.updateReaderSettings { it.copy(fontFamily = importedName) }
+                startupCache.updateReaderSettingsAsync(updated)
             }
         }
     }
@@ -652,11 +884,11 @@ class FolioViewModel(
             }.getOrElse { LocaleListCompat.getEmptyLocaleList() }
         }
 
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        fun factory(container: AppContainer, hasLaunchDeepLink: Boolean = false): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return FolioViewModel(container) as T
+                    return FolioViewModel(container, hasLaunchDeepLink) as T
                 }
             }
     }

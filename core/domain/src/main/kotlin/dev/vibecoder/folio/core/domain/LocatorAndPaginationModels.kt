@@ -82,6 +82,7 @@ data class PageElementSlice(
     val isBulletItem: Boolean = false,
     val inCite: Boolean = false,
     val isContinuation: Boolean = false,
+    val continuesOnNextPage: Boolean = false,
     val columnIndex: Int = 0,
     val yTopPx: Int = 0,
     val heightPx: Int = 0,
@@ -149,3 +150,29 @@ data class PaginatedBook(
         return builders.mapValues { it.value.toString() }
     }
 }
+
+@Serializable
+data class CachedReaderPageData(
+    val bookId: String,
+    val bookTitle: String,
+    val bookLang: String = "en",
+    val bookCoverTitleBlockIndex: Int = -1,
+    val paginationConfig: PaginationConfig,
+    val statusBarTopPx: Int = 0,
+    val anchorLocator: BookLocator = BookLocator(),
+    val currentPageIndex: Int = 0,
+    val totalPages: Int = 1,
+    val currentPage: ReflowPage,
+    val prevPage: ReflowPage? = null,
+    val nextPage: ReflowPage? = null,
+    val referencedAssets: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class InstantStartupSnapshot(
+    val lastScreenWasReader: Boolean = false,
+    val activeBookId: String? = null,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val readerSettings: ReaderSettings = ReaderSettings(),
+    val pageData: CachedReaderPageData? = null,
+)

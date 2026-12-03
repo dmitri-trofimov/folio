@@ -80,6 +80,7 @@ data class ReaderSettings(
     val invertTapZones: Boolean = false,
     val volumeKeyPaging: Boolean = true,
     val brightnessGesture: Boolean = true,
+    val keepScreenOn: Boolean = false,
     val useSystemBrightness: Boolean = true,
     val customBrightness: Float = 0.65f,
     val showStatusBar: Boolean = true,

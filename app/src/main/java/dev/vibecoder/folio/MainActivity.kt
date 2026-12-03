@@ -3,7 +3,9 @@ package dev.vibecoder.folio
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -20,27 +22,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.vibecoder.folio.core.domain.AppLanguage
+import dev.vibecoder.folio.core.domain.AppThemeMode
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.LibraryBook
 import dev.vibecoder.folio.core.domain.SortOption
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import dev.vibecoder.folio.ui.FolioViewModel
 import dev.vibecoder.folio.ui.UiMessageEvent
 import dev.vibecoder.folio.ui.components.AssignBookToShelvesDialog
 import dev.vibecoder.folio.ui.components.BookOptionsBottomSheet
 import dev.vibecoder.folio.ui.components.FolioBottomNavBar
+import dev.vibecoder.folio.ui.components.OfflineBitmapCache
 import dev.vibecoder.folio.ui.components.PersistentMiniReaderStrip
 import dev.vibecoder.folio.ui.components.ReadingGoalBottomSheet
 import dev.vibecoder.folio.ui.navigation.FolioScreen
@@ -81,12 +93,33 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val appContainer = (application as FolioApplication).container
+        val launchUriOnCreate = intent?.data
+        val snap = appContainer.initialSnapshot
+        if (launchUriOnCreate == null && snap?.lastScreenWasReader == true) {
+            val isEink = snap.appThemeMode == AppThemeMode.EINK
+            val resolvedBg = ReaderPalettes.resolve(
+                settings = snap.readerSettings,
+                isEink = isEink,
+                systemDark = isSystemNight,
+            ).pageBackground.toArgb()
+            window.setBackgroundDrawable(ColorDrawable(resolvedBg))
+        }
 
         setContent {
-            val vm: FolioViewModel = viewModel(factory = FolioViewModel.factory(appContainer))
+            val vm: FolioViewModel = viewModel(
+                factory = FolioViewModel.factory(
+                    container = appContainer,
+                    hasLaunchDeepLink = launchUriOnCreate != null,
+                ),
+            )
             folioViewModelRef = vm
 
             LaunchedEffect(Unit) {
+                val launchUri = intent?.data
+                vm.restoreInitialDestinationIfNeeded(hasLaunchDeepLink = launchUri != null)
+                if (launchUri != null) {
+                    vm.handleDeepLinkUri(launchUri)
+                }
                 val persisted = appContainer.preferences.state.first()
                 if (persisted.appLanguage == AppLanguage.SYSTEM && AppCompatDelegate.getApplicationLocales().isEmpty) {
                     val preferred = FolioViewModel.resolveSystemPreferredLocaleList()
@@ -94,15 +127,18 @@ class MainActivity : AppCompatActivity() {
                         AppCompatDelegate.setApplicationLocales(preferred)
                     }
                 }
-                val launchUri = intent?.data
-                vm.restoreInitialDestinationIfNeeded(hasLaunchDeepLink = launchUri != null)
-                if (launchUri != null) {
-                    vm.handleDeepLinkUri(launchUri)
-                }
             }
 
             val prefs by vm.preferencesState.collectAsStateWithLifecycle()
             val startupReady by vm.startupReady.collectAsStateWithLifecycle()
+
+            LaunchedEffect(prefs.readerSettings.keepScreenOn) {
+                if (prefs.readerSettings.keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             FolioAppTheme(themeMode = prefs.appThemeMode) {
                 if (startupReady) {
@@ -130,11 +166,68 @@ class MainActivity : AppCompatActivity() {
 @Composable
 fun FolioAppRoot(vm: FolioViewModel) {
     val context = LocalContext.current
+    val backStack by vm.backStack.collectAsStateWithLifecycle()
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { fontUri ->
+        if (fontUri != null) {
+            vm.importCustomFont(fontUri)
+        }
+    }
+
+    // Toast feedback for imports, bookmarks & hot-reload/cache actions
+    LaunchedEffect(vm) {
+        vm.uiEvents.collect { event ->
+            val msg = when (event) {
+                is UiMessageEvent.ImportedBooks -> context.getString(R.string.toast_imported_count, event.count)
+                is UiMessageEvent.ImportFailed -> context.getString(R.string.toast_import_failed, event.fileName)
+                UiMessageEvent.BookmarkAdded -> context.getString(R.string.toast_bookmark_added)
+                UiMessageEvent.BookmarkRemoved -> context.getString(R.string.toast_bookmark_removed)
+                UiMessageEvent.CacheCleared -> context.getString(R.string.toast_cache_cleared)
+                is UiMessageEvent.BookReloaded -> context.getString(R.string.toast_book_reloaded, event.count)
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val currentScreen = backStack.lastOrNull() ?: FolioScreen.HomeTabs
+
+    BackHandler(enabled = backStack.size > 1) {
+        vm.popBack()
+    }
+
+    // Full-screen Reader bypasses all library DB subscriptions, bottom navigation, and mini-reader strip
+    // so cold-starting straight into the Reader runs zero library SQL queries!
+    if (currentScreen is FolioScreen.Reader) {
+        ActiveReaderHost(
+            vm = vm,
+            bookId = currentScreen.bookId,
+            initialListsTab = currentScreen.initialListsTab,
+            onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
+        )
+        return
+    }
+
+    FolioLibraryShell(
+        vm = vm,
+        currentScreen = currentScreen,
+        onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
+    )
+}
+
+@Composable
+private fun FolioLibraryShell(
+    vm: FolioViewModel,
+    currentScreen: FolioScreen,
+    onImportCustomFont: () -> Unit,
+) {
+    val context = LocalContext.current
     val colors = FolioTheme.colors
+    val view = LocalView.current
 
     val prefs by vm.preferencesState.collectAsStateWithLifecycle()
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
-    val backStack by vm.backStack.collectAsStateWithLifecycle()
 
     val allBooks by vm.allBooks.collectAsStateWithLifecycle()
     val nonArchivedBooks by vm.activeNonArchivedBooks.collectAsStateWithLifecycle()
@@ -160,7 +253,6 @@ fun FolioAppRoot(vm: FolioViewModel) {
     var assignShelfBook by remember { mutableStateOf<LibraryBook?>(null) }
     var showGoalSheet by remember { mutableStateOf(false) }
 
-    // SAF File / Folder / Font Launchers
     val bookPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -177,50 +269,20 @@ fun FolioAppRoot(vm: FolioViewModel) {
         }
     }
 
-    val fontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { fontUri ->
-        if (fontUri != null) {
-            vm.importCustomFont(fontUri)
-        }
-    }
-
     fun launchBookPicker() {
         bookPickerLauncher.launch(arrayOf("*/*"))
     }
 
-    // Toast feedback for imports & bookmarks
-    LaunchedEffect(vm) {
-        vm.uiEvents.collect { event ->
-            val msg = when (event) {
-                is UiMessageEvent.ImportedBooks -> context.getString(R.string.toast_imported_count, event.count)
-                is UiMessageEvent.ImportFailed -> context.getString(R.string.toast_import_failed, event.fileName)
-                UiMessageEvent.BookmarkAdded -> context.getString(R.string.toast_bookmark_added)
-                UiMessageEvent.BookmarkRemoved -> context.getString(R.string.toast_bookmark_removed)
-            }
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val currentScreen = backStack.lastOrNull() ?: FolioScreen.HomeTabs
-    val view = LocalView.current
-    val isReaderScreen = currentScreen is FolioScreen.Reader
     val isBookCardScreen = currentScreen is FolioScreen.BookCard
 
     // Keep system bars transparent (no OS contrast scrim) with icon polarity matching the active app theme
-    LaunchedEffect(colors.isDark, isReaderScreen, isBookCardScreen) {
-        if (!isReaderScreen) {
-            val activity = context as? Activity ?: return@LaunchedEffect
-            activity.window.isStatusBarContrastEnforced = false
-            activity.window.isNavigationBarContrastEnforced = false
-            val controller = WindowCompat.getInsetsController(activity.window, view)
-            controller.isAppearanceLightStatusBars = !colors.isDark && !isBookCardScreen
-            controller.isAppearanceLightNavigationBars = !colors.isDark
-        }
-    }
-
-    BackHandler(enabled = backStack.size > 1) {
-        vm.popBack()
+    LaunchedEffect(colors.isDark, isBookCardScreen) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        activity.window.isStatusBarContrastEnforced = false
+        activity.window.isNavigationBarContrastEnforced = false
+        val controller = WindowCompat.getInsetsController(activity.window, view)
+        controller.isAppearanceLightStatusBars = !colors.isDark && !isBookCardScreen
+        controller.isAppearanceLightNavigationBars = !colors.isDark
     }
 
     // Global Dialogs & Bottom Sheets
@@ -258,17 +320,6 @@ fun FolioAppRoot(vm: FolioViewModel) {
             onSave = { vm.updateReadingGoal(it) },
             onDismiss = { showGoalSheet = false },
         )
-    }
-
-    // Full-screen Reader bypasses bottom navigation & mini-reader strip
-    if (currentScreen is FolioScreen.Reader) {
-        ActiveReaderHost(
-            vm = vm,
-            bookId = currentScreen.bookId,
-            initialListsTab = currentScreen.initialListsTab,
-            onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
-        )
-        return
     }
 
     // Global Shell: Screen Content + Persistent Mini-Reader Strip + 4-Tab Bottom Navigation
@@ -347,7 +398,7 @@ fun FolioAppRoot(vm: FolioViewModel) {
                                 onRescanFolders = vm::rescanWatchedFolders,
                                 onRemoveFolder = vm::removeWatchedFolder,
                                 onImportBooks = ::launchBookPicker,
-                                onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
+                                onImportCustomFont = onImportCustomFont,
                                 onSelectLanguage = vm::setAppLanguage,
                                 onSelectThemeMode = vm::setAppThemeMode,
                             )
@@ -511,6 +562,7 @@ private fun ActiveReaderHost(
     onImportCustomFont: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val prefs by vm.preferencesState.collectAsStateWithLifecycle()
     val colors = FolioTheme.colors
     val book by vm.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
@@ -518,17 +570,57 @@ private fun ActiveReaderHost(
     val quotes by vm.observeQuotes(bookId, book?.title.orEmpty(), book?.displayAuthors.orEmpty())
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    var loadedDoc by remember(bookId) { mutableStateOf<BookDocument?>(null) }
-    var initialLocator by remember(bookId) { mutableStateOf(BookLocator()) }
-    var isReady by remember(bookId) { mutableStateOf(false) }
+    val instantPageData = remember(bookId) { vm.getInstantPageData(bookId) }
+    var loadedDoc by remember(bookId) { mutableStateOf<BookDocument?>(vm.getBookDocumentInMemory(bookId)) }
+    var loadedDocRevision by remember(bookId) { mutableIntStateOf(0) }
+    var lastObservedRevision by remember(bookId) { mutableStateOf<Int?>(null) }
+    var initialLocator by remember(bookId) { mutableStateOf(instantPageData?.anchorLocator ?: BookLocator()) }
+    var isReady by remember(bookId) { mutableStateOf(loadedDoc != null || instantPageData != null) }
 
     LaunchedEffect(bookId) {
-        val pos = vm.getReadingPosition(bookId)
-        if (pos != null) {
-            initialLocator = pos.locator
+        coroutineScope {
+            val posDeferred = async { vm.getReadingPosition(bookId) }
+            val docDeferred = async { loadedDoc ?: vm.loadBookDocument(bookId) }
+            val pos = posDeferred.await()
+            if (pos != null) {
+                initialLocator = pos.locator
+            }
+            loadedDoc = docDeferred.await()
+            isReady = true
         }
-        loadedDoc = vm.loadBookDocument(bookId)
-        isReady = true
+    }
+
+    // Live hot-reload when content_revision bumps (from source file update or ADB cache reset/reload)
+    LaunchedEffect(bookId, book?.contentRevision) {
+        val rev = book?.contentRevision ?: return@LaunchedEffect
+        val prev = lastObservedRevision
+        lastObservedRevision = rev
+        if (prev == null) {
+            if (loadedDocRevision == 0) {
+                loadedDocRevision = rev
+            }
+            return@LaunchedEffect
+        }
+        if (rev != prev) {
+            OfflineBitmapCache.evictBook(bookId)
+            val freshDoc = vm.loadBookDocument(bookId)
+            if (freshDoc != null) {
+                loadedDoc = freshDoc
+                loadedDocRevision = rev
+                isReady = true
+            }
+        }
+    }
+
+    // Lightweight source-file change detection while Reader is actively visible (0% load in background)
+    LaunchedEffect(bookId, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.checkBookSourceUpdate(bookId, allowWatchedFolderLink = true)
+            while (true) {
+                delay(2000L)
+                vm.checkBookSourceUpdate(bookId, allowWatchedFolderLink = false)
+            }
+        }
     }
 
     if (!isReady) {
@@ -544,6 +636,8 @@ private fun ActiveReaderHost(
     ReaderScreen(
         bookId = bookId,
         document = loadedDoc,
+        contentRevision = loadedDocRevision,
+        instantPageData = instantPageData,
         initialLocator = initialLocator,
         initialListsTab = initialListsTab,
         settings = prefs.readerSettings,
@@ -551,6 +645,10 @@ private fun ActiveReaderHost(
         bookmarks = bookmarks,
         quotes = quotes,
         fontRegistry = vm.container.fontRegistry,
+        getPaginatedInMemory = { cfgHash -> vm.getPaginatedInMemory(bookId, cfgHash) },
+        loadCachedPagination = { cfgHash -> vm.loadCachedPagination(bookId, cfgHash) },
+        saveCachedPagination = { paginated -> vm.saveCachedPagination(bookId, paginated) },
+        onSaveInstantSnapshot = { pageData -> vm.saveInstantPageSnapshot(bookId, pageData) },
         onBack = { vm.popBack() },
         onSavePosition = { loc, prog, curP, totP, ch ->
             vm.saveReadingPosition(bookId, loc, prog, curP, totP, ch)

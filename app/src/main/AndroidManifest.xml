@@ -67,6 +67,15 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".FolioDevCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.vibecoder.folio.ACTION_CLEAR_CACHE" />
+                <action android:name="dev.vibecoder.folio.ACTION_RELOAD" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

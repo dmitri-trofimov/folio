@@ -133,20 +133,22 @@ object DomBinaryCache {
     }
 
     fun write(file: File, document: BookDocument) {
-        file.parentFile?.mkdirs()
-        val payload = json.encodeToString(BookDocument.serializer(), document)
-        java.util.zip.GZIPOutputStream(file.outputStream().buffered()).bufferedWriter(StandardCharsets.UTF_8).use {
-            it.write(payload)
-        }
+        FastBinaryCodec.writeBookDocument(file, document)
     }
 
     fun read(file: File): BookDocument? {
-        if (!file.exists()) return null
-        return runCatching {
+        if (!file.exists() || !file.isFile) return null
+        FastBinaryCodec.readBookDocument(file)?.let { return it }
+        // Legacy fallback: transparently read old v3 GZIP+JSON cache and upgrade it to fast binary
+        val legacy = runCatching {
             val payload = java.util.zip.GZIPInputStream(file.inputStream().buffered())
                 .bufferedReader(StandardCharsets.UTF_8)
                 .use { it.readText() }
             json.decodeFromString(BookDocument.serializer(), payload)
         }.getOrNull()
+        if (legacy != null) {
+            runCatching { FastBinaryCodec.writeBookDocument(file, legacy) }
+        }
+        return legacy
     }
 }

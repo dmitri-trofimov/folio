@@ -56,6 +56,7 @@ class FolioPreferencesRepository(private val context: Context) {
         val INVERT_TAP_ZONES = booleanPreferencesKey("invert_tap_zones")
         val VOLUME_KEY_PAGING = booleanPreferencesKey("volume_key_paging")
         val BRIGHTNESS_GESTURE = booleanPreferencesKey("brightness_gesture")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val USE_SYSTEM_BRIGHTNESS = booleanPreferencesKey("use_system_brightness")
         val CUSTOM_BRIGHTNESS = floatPreferencesKey("custom_brightness")
         val SHOW_STATUS_BAR = booleanPreferencesKey("show_status_bar")
@@ -91,6 +92,7 @@ class FolioPreferencesRepository(private val context: Context) {
                 invertTapZones = prefs[Keys.INVERT_TAP_ZONES] ?: false,
                 volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
                 brightnessGesture = prefs[Keys.BRIGHTNESS_GESTURE] ?: true,
+                keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 useSystemBrightness = prefs[Keys.USE_SYSTEM_BRIGHTNESS] ?: true,
                 customBrightness = (prefs[Keys.CUSTOM_BRIGHTNESS] ?: 0.65f).coerceIn(0.02f, 1.0f),
                 showStatusBar = prefs[Keys.SHOW_STATUS_BAR] ?: true,
@@ -125,7 +127,8 @@ class FolioPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
+    suspend fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings): ReaderSettings {
+        var updated = ReaderSettings()
         context.folioDataStore.edit { prefs ->
             val current = ReaderSettings(
                 theme = enumOrDefault(prefs[Keys.READER_THEME], ReaderThemePreset.SEPIA),
@@ -145,6 +148,7 @@ class FolioPreferencesRepository(private val context: Context) {
                 invertTapZones = prefs[Keys.INVERT_TAP_ZONES] ?: false,
                 volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
                 brightnessGesture = prefs[Keys.BRIGHTNESS_GESTURE] ?: true,
+                keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 useSystemBrightness = prefs[Keys.USE_SYSTEM_BRIGHTNESS] ?: true,
                 customBrightness = (prefs[Keys.CUSTOM_BRIGHTNESS] ?: 0.65f).coerceIn(0.02f, 1.0f),
                 showStatusBar = prefs[Keys.SHOW_STATUS_BAR] ?: true,
@@ -152,6 +156,7 @@ class FolioPreferencesRepository(private val context: Context) {
                 showProgressBar = prefs[Keys.SHOW_PROGRESS_BAR] ?: true,
             )
             val next = transform(current)
+            updated = next
             prefs[Keys.READER_THEME] = next.theme.name
             prefs[Keys.CUSTOM_BG_INDEX] = next.customBgIndex.coerceIn(0, 9)
             prefs[Keys.CUSTOM_FONT_COLOR_INDEX] = next.customFontColorIndex.coerceIn(0, 9)
@@ -169,17 +174,18 @@ class FolioPreferencesRepository(private val context: Context) {
             prefs[Keys.INVERT_TAP_ZONES] = next.invertTapZones
             prefs[Keys.VOLUME_KEY_PAGING] = next.volumeKeyPaging
             prefs[Keys.BRIGHTNESS_GESTURE] = next.brightnessGesture
+            prefs[Keys.KEEP_SCREEN_ON] = next.keepScreenOn
             prefs[Keys.USE_SYSTEM_BRIGHTNESS] = next.useSystemBrightness
             prefs[Keys.CUSTOM_BRIGHTNESS] = next.customBrightness.coerceIn(0.02f, 1.0f)
             prefs[Keys.SHOW_STATUS_BAR] = next.showStatusBar
             prefs[Keys.SHOW_BOOK_TITLE] = next.showBookTitle
             prefs[Keys.SHOW_PROGRESS_BAR] = next.showProgressBar
         }
+        return updated
     }
 
-    suspend fun resetReaderSettings() {
+    suspend fun resetReaderSettings(): ReaderSettings =
         updateReaderSettings { ReaderSettings() }
-    }
 
     suspend fun updateReadingGoal(config: ReadingGoalConfig) {
         context.folioDataStore.edit { prefs ->

@@ -170,6 +170,8 @@
     <string name="toast_bookmark_removed">Bookmark removed</string>
     <string name="toast_imported_count">Imported %1$d book(s)</string>
     <string name="toast_import_failed">Could not open %1$s</string>
+    <string name="toast_cache_cleared">Cache cleared</string>
+    <string name="toast_book_reloaded">Updated %1$d book(s)</string>
     <string name="brightness_percent">%1$d%%</string>
 
     <!-- Reader Quick & Full Settings -->
@@ -231,6 +233,7 @@
     <string name="settings_invert_tap_zones">Invert tap zones (left-handed)</string>
     <string name="settings_volume_keys">Use volume buttons to turn pages</string>
     <string name="settings_brightness_gesture">Left-edge brightness gesture</string>
+    <string name="settings_keep_screen_on">Keep screen awake</string>
     <string name="settings_section_page_chrome">Show on Page</string>
     <string name="settings_show_status_bar">Show status bar</string>
     <string name="settings_show_book_title">Book title header</string>

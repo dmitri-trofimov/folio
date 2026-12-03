@@ -285,4 +285,78 @@ class ReflowPaginatorPropertyTest {
         }
         assertThat(paginated.reconstructBlockTexts()[0]).isEqualTo(longPara)
     }
+
+    @Test
+    fun `continuesOnNextPage is set strictly on mid-paragraph page splits and cleared on paragraph ends`() {
+        val longPara = buildString {
+            repeat(30) {
+                append("Абзац продолжается на следующей странице и должен выравнивать последнюю строку по ширине без пустого хвоста. ")
+            }
+        }.trim()
+        val shortPara = "Короткий финальный абзац."
+        val multiParaQuote = BlockNode.QuoteBlock(
+            paragraphs = listOf(
+                StyledText(longPara),
+                StyledText(shortPara),
+            ),
+        )
+        val doc = BookDocument(
+            metadata = BookMetadata(
+                format = BookFormat.FB2,
+                title = "Тест выравнивания",
+                authors = listOf(AuthorInfo("Тест", "", "Автор")),
+                lang = "ru",
+            ),
+            bodies = listOf(
+                BookBody(
+                    null,
+                    listOf(
+                        BlockNode.ParagraphBlock(StyledText(longPara)),
+                        BlockNode.ParagraphBlock(StyledText(shortPara)),
+                        multiParaQuote,
+                    ),
+                ),
+            ),
+            toc = emptyList(),
+        )
+        val cfg = PaginationConfig(
+            viewportWidthPx = 720,
+            viewportHeightPx = 900,
+            density = 2.5f,
+            fontSizeSp = 20,
+            justified = true,
+            hyphenation = true,
+            lang = "ru",
+        )
+        val paginated = paginator.paginate(doc, cfg)
+        val allSlices = paginated.pages.flatMap { it.slices }
+
+        // Block 0 (long paragraph split across multiple pages):
+        // every slice except the last must have continuesOnNextPage = true; the last must have false.
+        val block0Slices = allSlices.filter { it.blockIndex == 0 }
+        assertThat(block0Slices.size).isGreaterThan(1)
+        for (i in 0 until block0Slices.lastIndex) {
+            assertWithMessage("Block 0 non-final slice $i must continue on next page")
+                .that(block0Slices[i].continuesOnNextPage)
+                .isTrue()
+        }
+        assertWithMessage("Block 0 final slice must NOT continue on next page")
+            .that(block0Slices.last().continuesOnNextPage)
+            .isFalse()
+
+        // Block 1 (short paragraph fitting on one page) must NOT continue on next page.
+        val block1Slices = allSlices.filter { it.blockIndex == 1 }
+        assertThat(block1Slices).hasSize(1)
+        assertThat(block1Slices.first().continuesOnNextPage).isFalse()
+
+        // Block 2 (multi-paragraph quote): slices ending with '\n' or final slice must have continuesOnNextPage = false.
+        val block2Slices = allSlices.filter { it.blockIndex == 2 }
+        assertThat(block2Slices.size).isGreaterThan(1)
+        assertThat(block2Slices.last().continuesOnNextPage).isFalse()
+        for (s in block2Slices) {
+            if (s.text.trimEnd(' ', '\t').endsWith('\n')) {
+                assertThat(s.continuesOnNextPage).isFalse()
+            }
+        }
+    }
 }

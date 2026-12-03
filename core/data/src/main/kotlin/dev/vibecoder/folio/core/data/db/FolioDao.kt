@@ -24,8 +24,29 @@ interface FolioDao {
     @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
     suspend fun getBookById(bookId: String): BookWithRelations?
 
+    @Query("SELECT COUNT(*) FROM books WHERE id = :bookId AND is_archived = 0")
+    suspend fun countActiveBookById(bookId: String): Int
+
     @Query("SELECT * FROM books WHERE sha256 = :sha256 LIMIT 1")
     suspend fun getBookBySha256(sha256: String): BookEntity?
+
+    @Query("SELECT * FROM books WHERE source_uri = :sourceUri LIMIT 1")
+    suspend fun getBookBySourceUri(sourceUri: String): BookEntity?
+
+    @Query("SELECT * FROM books WHERE original_file_name = :fileName")
+    suspend fun getBooksByOriginalFileName(fileName: String): List<BookEntity>
+
+    @Query("SELECT * FROM books")
+    suspend fun getAllBookEntities(): List<BookEntity>
+
+    @Query("UPDATE books SET source_uri = :sourceUri, source_last_modified = :lastModified, source_size = :size WHERE id = :bookId")
+    suspend fun updateBookSourceMetadata(bookId: String, sourceUri: String, lastModified: Long, size: Long)
+
+    @Query("UPDATE books SET content_revision = content_revision + 1 WHERE id = :bookId")
+    suspend fun incrementContentRevision(bookId: String)
+
+    @Query("UPDATE books SET content_revision = content_revision + 1")
+    suspend fun incrementAllContentRevisions()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBook(book: BookEntity)
@@ -63,6 +84,9 @@ interface FolioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookAuthorRefs(refs: List<BookAuthorCrossRef>)
+
+    @Query("DELETE FROM book_authors WHERE book_id = :bookId")
+    suspend fun deleteBookAuthorRefs(bookId: String)
 
     @Query("SELECT * FROM authors ORDER BY sort_key COLLATE NOCASE ASC")
     fun observeAllAuthors(): Flow<List<AuthorEntity>>

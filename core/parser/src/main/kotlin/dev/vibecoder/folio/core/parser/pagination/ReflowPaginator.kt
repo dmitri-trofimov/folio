@@ -40,6 +40,9 @@ interface BlockLineMeasurer {
         firstLineIndentPx: Int,
         lang: String,
         explicitLineHeightPx: Int? = null,
+        fontSizeSp: Float? = null,
+        firstLineIndentSp: Float = 0f,
+        justifyLastLine: Boolean = false,
     ): List<MeasuredLine>
 }
 
@@ -62,6 +65,9 @@ object ProportionalLineMeasurer : BlockLineMeasurer {
         firstLineIndentPx: Int,
         lang: String,
         explicitLineHeightPx: Int?,
+        fontSizeSp: Float?,
+        firstLineIndentSp: Float,
+        justifyLastLine: Boolean,
     ): List<MeasuredLine> {
         val lineHeightPx = (explicitLineHeightPx ?: ceil(fontSizePx * lineSpacingMultiplier * 1.08f).roundToInt()).coerceAtLeast(12)
         if (text.isEmpty()) {
@@ -220,6 +226,9 @@ class SmartAndroidLineMeasurer(
         firstLineIndentPx: Int,
         lang: String,
         explicitLineHeightPx: Int?,
+        fontSizeSp: Float?,
+        firstLineIndentSp: Float,
+        justifyLastLine: Boolean,
     ): List<MeasuredLine> {
         val composeLineH = (explicitLineHeightPx ?: ceil(fontSizePx * lineSpacingMultiplier).roundToInt()).coerceAtLeast(12)
         if (text.isEmpty()) {
@@ -263,7 +272,7 @@ class SmartAndroidLineMeasurer(
                 )
                 .setHyphenationFrequency(
                     if (hyphenation && !monospace && !centered) {
-                        Layout.HYPHENATION_FREQUENCY_FULL
+                        Layout.HYPHENATION_FREQUENCY_NORMAL
                     } else {
                         Layout.HYPHENATION_FREQUENCY_NONE
                     },
@@ -328,7 +337,7 @@ class ReflowPaginator(
 
         val sideMarginPx = (config.sideMarginDp * density).roundToInt()
         val baseFontPx = resolveSpPx(config.fontSizeSp.toFloat())
-        val bottomSafetyPx = (8f * density).roundToInt()
+        val bottomSafetyPx = (14f * density).roundToInt()
         val gutterPx = (32f * density).roundToInt()
 
         val columnCount = if (config.twoColumns) 2 else 1
@@ -338,13 +347,13 @@ class ReflowPaginator(
         } else {
             totalContentWidth
         }
-        // viewportHeightPx passed from ReaderScreen is the inner body viewport height; keep 1+ line safety buffer at bottom
+        // viewportHeightPx passed from ReaderScreen is the inner body viewport height; keep crisp bottom margin
         val columnHeightPx = (config.viewportHeightPx - bottomSafetyPx).coerceAtLeast(120)
 
         val proseGapPx = (baseFontPx * 0.28f).roundToInt().coerceAtLeast(4)
         val codeGapPx = (baseFontPx * 0.08f).roundToInt().coerceAtLeast(2)
-        val firstLineIndentPx = (baseFontPx * 1.25f).roundToInt()
-        val bulletFirstLineIndentPx = (baseFontPx * 0.65f).roundToInt()
+        val firstLineIndentPx = resolveSpPx(config.fontSizeSp * 1.25f).roundToInt()
+        val bulletFirstLineIndentPx = resolveSpPx(config.fontSizeSp * 0.65f).roundToInt()
         val citeSideInsetPx = (18f * density).roundToInt()
         val epigraphLeftInsetPx = (28f * density).roundToInt()
         val epigraphAuthorLeftInsetPx = (48f * density).roundToInt()
@@ -457,6 +466,7 @@ class ReflowPaginator(
                             kind = PageSliceKind.EPIGRAPH,
                             widthPx = (columnWidthPx - epigraphLeftInsetPx).coerceAtLeast(80),
                             fontSizePx = resolveSpPx(epigraphSp),
+                            fontSizeSp = epigraphSp,
                             explicitLineHeightPx = ceil(resolveSpPx(epigraphSp * config.lineSpacingMultiplier)).roundToInt(),
                             bold = false,
                             italic = false,
@@ -465,6 +475,7 @@ class ReflowPaginator(
                             justified = config.justified,
                             hyphenation = config.hyphenation,
                             firstLineIndentPx = bulletFirstLineIndentPx,
+                            firstLineIndentSp = config.fontSizeSp * 0.65f,
                             topGapFirstSlicePx = if (yCursor > 0) (baseFontPx * 0.25f).roundToInt() else 0,
                             bottomGapLastSlicePx = if (authorStyled != null) (baseFontPx * 0.20f).roundToInt() else (baseFontPx * 0.65f).roundToInt(),
                             config = config,
@@ -494,6 +505,7 @@ class ReflowPaginator(
                             kind = PageSliceKind.EPIGRAPH_AUTHOR,
                             widthPx = (columnWidthPx - epigraphAuthorLeftInsetPx).coerceAtLeast(80),
                             fontSizePx = resolveSpPx(authorSp),
+                            fontSizeSp = authorSp,
                             explicitLineHeightPx = ceil(resolveSpPx(authorSp * config.lineSpacingMultiplier)).roundToInt(),
                             bold = false,
                             italic = false,
@@ -502,6 +514,7 @@ class ReflowPaginator(
                             justified = false,
                             hyphenation = config.hyphenation,
                             firstLineIndentPx = 0,
+                            firstLineIndentSp = 0f,
                             topGapFirstSlicePx = 0,
                             bottomGapLastSlicePx = (baseFontPx * 0.70f).roundToInt(),
                             config = config,
@@ -554,6 +567,11 @@ class ReflowPaginator(
                         yCursor += blankCodeH
                     } else {
                         val blockSp = config.fontSizeSp * spec.fontSizeScale
+                        val blockIndentSp = when {
+                            spec.firstLineIndentPx <= 0 -> 0f
+                            spec.kind == PageSliceKind.QUOTE || spec.isBulletItem -> config.fontSizeSp * 0.65f
+                            else -> config.fontSizeSp * 1.25f
+                        }
                         emitStyledSlices(
                             blockIdx = blockIdx,
                             baseOffsetInBlock = 0,
@@ -561,6 +579,7 @@ class ReflowPaginator(
                             kind = spec.kind,
                             widthPx = (columnWidthPx - spec.extraHorizontalInsetPx).coerceAtLeast(80),
                             fontSizePx = resolveSpPx(blockSp),
+                            fontSizeSp = blockSp,
                             explicitLineHeightPx = ceil(resolveSpPx(blockSp * config.lineSpacingMultiplier)).roundToInt(),
                             bold = spec.bold,
                             italic = spec.italic,
@@ -569,6 +588,7 @@ class ReflowPaginator(
                             justified = config.justified && spec.allowJustify,
                             hyphenation = config.hyphenation && spec.allowHyphenation,
                             firstLineIndentPx = spec.firstLineIndentPx,
+                            firstLineIndentSp = blockIndentSp,
                             topGapFirstSlicePx = spec.topGapPx,
                             bottomGapLastSlicePx = spec.bottomGapPx,
                             depth = spec.depth,
@@ -667,6 +687,7 @@ class ReflowPaginator(
         kind: PageSliceKind,
         widthPx: Int,
         fontSizePx: Float,
+        fontSizeSp: Float,
         explicitLineHeightPx: Int,
         bold: Boolean,
         italic: Boolean,
@@ -675,6 +696,7 @@ class ReflowPaginator(
         justified: Boolean,
         hyphenation: Boolean,
         firstLineIndentPx: Int,
+        firstLineIndentSp: Float,
         topGapFirstSlicePx: Int,
         bottomGapLastSlicePx: Int,
         depth: Int = 0,
@@ -709,6 +731,8 @@ class ReflowPaginator(
             firstLineIndentPx = firstLineIndentPx,
             lang = config.lang,
             explicitLineHeightPx = explicitLineHeightPx,
+            fontSizeSp = fontSizeSp,
+            firstLineIndentSp = firstLineIndentSp,
         )
 
         val lines = if (leadingShift > 0 && rawLines.isNotEmpty()) {
@@ -767,29 +791,84 @@ class ReflowPaginator(
             var localEnd = currentLines[lineIdx - 1].endOffset
             var rolledBackMidWord = false
 
+            fun rollBackMidWord(candidateEnd: Int): Pair<Int, Boolean> {
+                if (candidateEnd > localStart && candidateEnd < fullStyled.text.length) {
+                    val prevCh = fullStyled.text[candidateEnd - 1]
+                    val nextCh = fullStyled.text[candidateEnd]
+                    if (prevCh.isLetter() && nextCh.isLetter()) {
+                        var wordStart = candidateEnd - 1
+                        while (wordStart > localStart && fullStyled.text[wordStart - 1].isLetter()) {
+                            wordStart--
+                        }
+                        while (wordStart > localStart && fullStyled.text[wordStart - 1] in "«\"([„“'") {
+                            wordStart--
+                        }
+                        val hasPrefixContent = wordStart > localStart &&
+                            fullStyled.text.substring(localStart, wordStart).any { !it.isWhitespace() }
+                        if (hasPrefixContent) {
+                            return wordStart to true
+                        }
+                    }
+                }
+                return candidateEnd to false
+            }
+
             // Avoid splitting a word mid-syllable across a page turn (prevents naked hyphen-less half-words at page end)
-            if (!isLastSliceOfBlock && localEnd > localStart && localEnd < fullStyled.text.length) {
-                val prevCh = fullStyled.text[localEnd - 1]
-                val nextCh = fullStyled.text[localEnd]
-                if (prevCh.isLetter() && nextCh.isLetter()) {
-                    var wordStart = localEnd - 1
-                    while (wordStart > localStart && fullStyled.text[wordStart - 1].isLetter()) {
-                        wordStart--
+            if (!isLastSliceOfBlock) {
+                val (adjustedEnd, didRollBack) = rollBackMidWord(localEnd)
+                localEnd = adjustedEnd
+                rolledBackMidWord = didRollBack
+            }
+
+            // Verify the actual standalone slice fits the remaining column height!
+            // Guards against Knuth-Plass (LineBreak.Paragraph) re-balancing a truncated slice into +1 extra line
+            // when rendered standalone on screen (including when its final line is justified for continuation).
+            if (!isLastSliceOfBlock && lineIdx - sliceStartLine > 1) {
+                val maxSliceHeight = (columnHeightPx - yCur - topGapOnThisPage).coerceAtLeast(1)
+                while (lineIdx > sliceStartLine) {
+                    val candidateText = fullStyled.text.substring(localStart, localEnd)
+                    val candidateJustifyLastLine = justified &&
+                        candidateText.isNotBlank() &&
+                        !candidateText.trimEnd(' ', '\t').endsWith('\n')
+                    val verifiedLines = measurer.measureTextLines(
+                        text = candidateText,
+                        widthPx = widthPx,
+                        fontSizePx = fontSizePx,
+                        lineSpacingMultiplier = config.lineSpacingMultiplier,
+                        bold = bold,
+                        italic = italic,
+                        monospace = monospace,
+                        centered = centered,
+                        justified = justified,
+                        hyphenation = hyphenation,
+                        firstLineIndentPx = if (isFirstSliceOfBlock) firstLineIndentPx else 0,
+                        lang = config.lang,
+                        explicitLineHeightPx = explicitLineHeightPx,
+                        fontSizeSp = fontSizeSp,
+                        firstLineIndentSp = if (isFirstSliceOfBlock) firstLineIndentSp else 0f,
+                        justifyLastLine = candidateJustifyLastLine,
+                    )
+                    val verifiedHeight = verifiedLines.sumOf { it.heightPx }
+                    if (verifiedHeight <= maxSliceHeight) {
+                        sliceHeight = verifiedHeight
+                        break
                     }
-                    while (wordStart > localStart && fullStyled.text[wordStart - 1] in "«\"([„“'") {
-                        wordStart--
+                    if (lineIdx - sliceStartLine == 1) {
+                        sliceHeight = verifiedHeight.coerceAtMost(maxSliceHeight)
+                        break
                     }
-                    val hasPrefixContent = wordStart > localStart &&
-                        fullStyled.text.substring(localStart, wordStart).any { !it.isWhitespace() }
-                    if (hasPrefixContent) {
-                        localEnd = wordStart
-                        rolledBackMidWord = true
-                    }
+                    lineIdx--
+                    val (adjustedEnd, _) = rollBackMidWord(currentLines[lineIdx - 1].endOffset)
+                    localEnd = adjustedEnd
+                    rolledBackMidWord = true
                 }
             }
 
             val bottomGap = if (isLastSliceOfBlock) bottomGapLastSlicePx else 0
             val subStyled = fullStyled.slice(localStart, localEnd)
+            val continuesOnNextPage = !isLastSliceOfBlock &&
+                subStyled.text.isNotBlank() &&
+                !subStyled.text.trimEnd(' ', '\t').endsWith('\n')
 
             appendSlice(
                 PageElementSlice(
@@ -805,6 +884,7 @@ class ReflowPaginator(
                     isBulletItem = isBulletItem,
                     inCite = inCite,
                     isContinuation = !isFirstSliceOfBlock,
+                    continuesOnNextPage = continuesOnNextPage,
                     columnIndex = col,
                     yTopPx = yCur + topGapOnThisPage,
                     heightPx = sliceHeight,
@@ -833,6 +913,8 @@ class ReflowPaginator(
                         firstLineIndentPx = 0,
                         lang = config.lang,
                         explicitLineHeightPx = explicitLineHeightPx,
+                        fontSizeSp = fontSizeSp,
+                        firstLineIndentSp = 0f,
                     )
                     currentLines = remeasured.map { ln ->
                         MeasuredLine(

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,35 @@ import dev.vibecoder.folio.core.domain.FolioCustomSwatches
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 object OfflineBitmapCache {
     private val cache = object : LruCache<String, ImageBitmap>(48) {}
+    private val _generation = MutableStateFlow(0)
+    val generation: StateFlow<Int> = _generation.asStateFlow()
+
+    fun clear() {
+        cache.evictAll()
+        _generation.update { it + 1 }
+    }
+
+    fun evictBook(bookId: String) {
+        val snapshot = cache.snapshot()
+        var removed = false
+        for (key in snapshot.keys) {
+            if (key.contains(bookId)) {
+                cache.remove(key)
+                removed = true
+            }
+        }
+        if (removed) {
+            _generation.update { it + 1 }
+        }
+    }
 
     suspend fun load(path: String?): ImageBitmap? {
         if (path.isNullOrBlank()) return null
@@ -61,8 +87,9 @@ object OfflineBitmapCache {
 
 @Composable
 fun rememberOfflineBitmap(path: String?): ImageBitmap? {
-    var bitmap by remember(path) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(path) {
+    val generation by OfflineBitmapCache.generation.collectAsState()
+    var bitmap by remember(path, generation) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(path, generation) {
         bitmap = OfflineBitmapCache.load(path)
     }
     return bitmap

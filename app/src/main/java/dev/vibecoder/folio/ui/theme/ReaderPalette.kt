@@ -103,7 +103,10 @@ object ReaderPalettes {
     )
 
     @Composable
-    fun resolve(settings: ReaderSettings, isEink: Boolean = false): ReaderPalette {
+    fun resolve(settings: ReaderSettings, isEink: Boolean = false): ReaderPalette =
+        resolve(settings = settings, isEink = isEink, systemDark = isSystemInDarkTheme())
+
+    fun resolve(settings: ReaderSettings, isEink: Boolean, systemDark: Boolean): ReaderPalette {
         if (isEink) {
             return Light.copy(
                 brandOrange = Color(0xFF0B0B0B),
@@ -114,13 +117,12 @@ object ReaderPalettes {
                 switchUncheckedThumb = Color(0xFF0B0B0B),
             )
         }
-        val sysDark = isSystemInDarkTheme()
         return when (settings.theme) {
             ReaderThemePreset.LIGHT -> Light
             ReaderThemePreset.SEPIA -> Sepia
             ReaderThemePreset.GREY -> Grey
             ReaderThemePreset.DARK -> Dark
-            ReaderThemePreset.SYSTEM -> if (sysDark) Dark else Sepia
+            ReaderThemePreset.SYSTEM -> if (systemDark) Dark else Sepia
             ReaderThemePreset.CUSTOM -> {
                 val bgHex = FolioCustomSwatches.backgrounds.getOrElse(settings.customBgIndex) { 0xFFF0EAD9L }
                 val fgHex = FolioCustomSwatches.fontColors.getOrElse(settings.customFontColorIndex) { 0xFF000000L }
