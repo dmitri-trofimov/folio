@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Folio</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_my_books">My Books</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_reader">Reader</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Mini-Reader Strip -->
+    <string name="action_read">Read</string>
+    <string name="cd_mini_reader_cover">Active book cover</string>
+
+    <!-- My Books Dashboard -->
+    <string name="my_books_title">My Books</string>
+    <string name="cd_quick_search">Search library</string>
+    <string name="cd_quick_import">Import books</string>
+    <string name="reading_goal_set">Set a reading goal</string>
+    <string name="reading_goal_progress">Reading goal: %1$d of %2$d books</string>
+    <string name="reading_now_title">Reading Now</string>
+    <string name="saved_for_later">Saved for Later</string>
+    <string name="my_shelves_title">My Shelves</string>
+    <string name="create_shelf_action">Create shelf</string>
+    <string name="shelf_all_books">All Books</string>
+    <string name="shelf_series">Series</string>
+    <string name="shelf_authors">Authors</string>
+    <string name="shelf_finished">Finished</string>
+    <string name="shelf_archive">Archive</string>
+    <string name="add_books_cta">Add Books</string>
+    <string name="empty_library_title">Your offline library is empty</string>
+    <string name="empty_library_subtitle">Import .fb2, .fb2.zip, .fbz, or .fb3 books from your device or watch a folder.</string>
+    <string name="progress_percent_short">%1$d%%</string>
+    <string name="progress_read_percent">Read %1$d%%</string>
+    <string name="status_finished">Finished</string>
+
+    <!-- Reading Goal Sheet -->
+    <string name="goal_sheet_title">Reading Goal</string>
+    <string name="goal_enable_label">Track reading goal</string>
+    <string name="goal_annual_books_label">Annual target (books)</string>
+    <string name="goal_daily_minutes_label">Daily target (minutes)</string>
+    <string name="goal_today_progress">Today: %1$d of %2$d min</string>
+    <string name="goal_year_progress">This year: %1$d of %2$d books finished</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_close">Close</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_apply">Apply</string>
+
+    <!-- Section / Shelf List, Sort & Filter -->
+    <string name="cd_back">Back</string>
+    <string name="cd_toggle_view">Toggle list or grid view</string>
+    <string name="cd_sort">Sort books</string>
+    <string name="cd_filter">Filter books</string>
+    <string name="cd_more_options">Book options</string>
+    <string name="sort_sheet_title">Sort by</string>
+    <string name="sort_recently_read">Recently opened</string>
+    <string name="sort_recently_added">Recently added</string>
+    <string name="sort_title_asc">By title (A–Z)</string>
+    <string name="sort_author_asc">By author (A–Z)</string>
+    <string name="sort_series_order">By series</string>
+    <string name="sort_year_desc">By publication year</string>
+
+    <string name="filter_sheet_title">Filters</string>
+    <string name="filter_format_label">Format</string>
+    <string name="filter_all">All</string>
+    <string name="filter_progress_label">Reading status</string>
+    <string name="filter_not_started">Not started</string>
+    <string name="filter_in_progress">Reading now</string>
+    <string name="filter_finished">Finished</string>
+    <string name="filter_language_label">Language</string>
+    <string name="filter_genre_label">Genre</string>
+    <string name="empty_section_books">No books match the current view.</string>
+    <string name="series_tag_number">#%1$d</string>
+    <string name="file_size_mb">%1$.1f MB</string>
+    <string name="file_size_kb">%1$d KB</string>
+
+    <!-- Shelves Dialogs -->
+    <string name="dialog_create_shelf_title">New Shelf</string>
+    <string name="dialog_rename_shelf_title">Rename Shelf</string>
+    <string name="shelf_name_placeholder">Shelf name</string>
+    <string name="assign_shelves_title">Add to Shelf</string>
+    <string name="no_custom_shelves_hint">Create a custom shelf to organize your books.</string>
+
+    <!-- Book Card Screen -->
+    <string name="book_card_start_reading">Start reading</string>
+    <string name="book_card_continue_reading">Continue reading • %1$d%%</string>
+    <string name="metric_read_label">read</string>
+    <string name="metric_bookmarks_label">bookmarks</string>
+    <string name="metric_quotes_label">quotes</string>
+    <string name="book_meta_pages_approx">~%1$d p.</string>
+    <string name="book_meta_year">%1$s</string>
+    <string name="book_series_prefix">series </string>
+    <string name="book_series_with_num">%1$s (#%2$d)</string>
+    <string name="book_about_heading">About the book</string>
+    <string name="book_read_more">More</string>
+    <string name="book_read_less">Show less</string>
+    <string name="book_info_heading">Details</string>
+    <string name="book_info_translator">Translator</string>
+    <string name="book_info_publisher">Publisher</string>
+    <string name="book_info_city">City</string>
+    <string name="book_info_isbn">ISBN</string>
+    <string name="book_info_genres">Genres</string>
+    <string name="book_info_file">File</string>
+    <string name="book_saved_quotes_heading">Saved Quotes</string>
+    <string name="unknown_author">Unknown Author</string>
+
+    <!-- Book Options Context Menu -->
+    <string name="opt_about_book">About book</string>
+    <string name="opt_mark_finished">Mark as finished</string>
+    <string name="opt_reset_progress">Reset reading progress</string>
+    <string name="opt_save_for_later">Save for later</string>
+    <string name="opt_remove_from_saved">Remove from saved</string>
+    <string name="opt_add_to_shelf">Add to shelf</string>
+    <string name="opt_open_toc">Table of contents</string>
+    <string name="opt_move_to_archive">Move to archive</string>
+    <string name="opt_restore_from_archive">Restore from archive</string>
+    <string name="opt_share_file">Export / Share file</string>
+    <string name="opt_delete_book">Delete book from device</string>
+    <string name="confirm_delete_book_title">Delete Book?</string>
+    <string name="confirm_delete_book_body">Remove “%1$s” and its local notes from Folio?</string>
+
+    <!-- Search Tab -->
+    <string name="search_title">Search</string>
+    <string name="search_placeholder">Title, author, series, or quote…</string>
+    <string name="search_tab_books">Books (%1$d)</string>
+    <string name="search_tab_quotes">Quotes (%1$d)</string>
+    <string name="search_empty_prompt">Search offline across your books, authors, series, annotations, and saved quotes.</string>
+    <string name="search_no_results">Nothing found for “%1$s”.</string>
+    <string name="search_browse_genres">Browse by Genre</string>
+
+    <!-- Profile Tab -->
+    <string name="profile_title">Profile &amp; Settings</string>
+    <string name="profile_stats_books">Books in library</string>
+    <string name="profile_stats_finished">Finished</string>
+    <string name="profile_stats_quotes">Quotes</string>
+    <string name="profile_all_quotes_row">All Quotes &amp; Notes</string>
+    <string name="profile_export_quotes_md">Export all quotes (.md)</string>
+    <string name="profile_watched_folders_title">Watched Library Folders</string>
+    <string name="profile_add_watched_folder">Add folder</string>
+    <string name="profile_rescan_folders">Rescan</string>
+    <string name="profile_no_watched_folders">No watched folders yet. Add a folder to import books automatically.</string>
+    <string name="profile_appearance_language_title">Appearance &amp; Language</string>
+    <string name="profile_language_label">App language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_english">English</string>
+    <string name="lang_russian">Русский</string>
+    <string name="profile_theme_label">App theme</string>
+    <string name="app_theme_system">System</string>
+    <string name="app_theme_light">Light</string>
+    <string name="app_theme_dark">Dark</string>
+    <string name="app_theme_eink">E-Ink High Contrast</string>
+    <string name="profile_custom_fonts_row">Import custom reader font (.ttf / .otf)</string>
+    <string name="profile_import_books_row">Import book files (.fb2, .fbz, .fb3)</string>
+
+    <!-- Reader Canvas & Overlays -->
+    <string name="reader_pages_left_chapter">%1$d p. left</string>
+    <string name="reader_page_of_total">%1$d of %2$d</string>
+    <string name="reader_return_to_page">Return to p. %1$d</string>
+    <string name="cd_reader_search">Search in book</string>
+    <string name="cd_reader_settings">Reader settings</string>
+    <string name="cd_reader_lists">Contents, bookmarks, quotes</string>
+    <string name="cd_reader_bookmark">Toggle bookmark</string>
+    <string name="toast_bookmark_added">Bookmark added</string>
+    <string name="toast_bookmark_removed">Bookmark removed</string>
+    <string name="toast_imported_count">Imported %1$d book(s)</string>
+    <string name="toast_import_failed">Could not open %1$s</string>
+    <string name="brightness_percent">%1$d%%</string>
+
+    <!-- Reader Quick & Full Settings -->
+    <string name="settings_use_system_brightness">Use system brightness</string>
+    <string name="theme_white">White</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="theme_grey">Grey</string>
+    <string name="theme_black">Black</string>
+    <string name="theme_as_system">System</string>
+    <string name="theme_custom">Custom palette</string>
+    <string name="settings_font_size">Font size</string>
+    <string name="settings_font_family">Font</string>
+    <string name="settings_vertical_scroll">Vertical scroll</string>
+    <string name="settings_all_settings">All settings</string>
+
+    <string name="full_settings_title">Reader Settings</string>
+    <string name="settings_section_colors">Colors &amp; Brightness</string>
+    <string name="settings_custom_bg_label">Page background swatch</string>
+    <string name="settings_custom_fg_label">Text color swatch</string>
+    <string name="settings_section_text">Text &amp; Layout</string>
+    <string name="settings_line_spacing">Line spacing</string>
+    <string name="settings_side_margins">Side margins</string>
+    <string name="margin_narrow">Narrow</string>
+    <string name="margin_standard">Standard</string>
+    <string name="margin_wide">Wide</string>
+    <string name="margin_extra_wide">Wide+</string>
+    <string name="settings_justified">Justified alignment</string>
+    <string name="settings_hyphenation">Word hyphenation</string>
+    <string name="settings_two_columns">Two-column text</string>
+    <string name="settings_section_controls">Reading Controls</string>
+    <string name="settings_orientation">Orientation</string>
+    <string name="orientation_auto">Auto</string>
+    <string name="orientation_portrait">Portrait</string>
+    <string name="orientation_landscape">Landscape</string>
+    <string name="settings_page_turn_mode">Page turn input</string>
+    <string name="turn_tap_and_swipe">Tap &amp; swipe</string>
+    <string name="turn_tap_only">Tap only</string>
+    <string name="turn_swipe_only">Swipe only</string>
+    <string name="settings_page_animation">Page animation</string>
+    <string name="anim_slide">Slide</string>
+    <string name="anim_curl">Page curl</string>
+    <string name="anim_none">Instant</string>
+    <string name="settings_invert_tap_zones">Invert tap zones (left-handed)</string>
+    <string name="settings_volume_keys">Use volume buttons to turn pages</string>
+    <string name="settings_brightness_gesture">Left-edge brightness gesture</string>
+    <string name="settings_section_page_chrome">Show on Page</string>
+    <string name="settings_show_status_bar">Show status bar</string>
+    <string name="settings_show_book_title">Book title header</string>
+    <string name="settings_show_progress_bar">Bottom reading progress line</string>
+    <string name="settings_reset_all">Reset all reader settings</string>
+    <string name="confirm_reset_settings_title">Reset Settings?</string>
+    <string name="confirm_reset_settings_body">Restore default typography, theme, and gesture settings?</string>
+
+    <!-- TOC / Bookmarks / Quotes Sheet -->
+    <string name="tab_toc">CONTENTS</string>
+    <string name="tab_bookmarks">BOOKMARKS</string>
+    <string name="tab_quotes">QUOTES</string>
+    <string name="empty_toc">No table of contents in this book.</string>
+    <string name="empty_bookmarks">No bookmarks yet. Tap the ribbon icon while reading to save a spot.</string>
+    <string name="empty_quotes">No saved quotes yet. Long-press any paragraph in the reader to highlight or add a note.</string>
+    <string name="bookmark_default_title">Page %1$d</string>
+    <string name="export_all_quotes">Export all quotes</string>
+    <string name="export_format_markdown">Markdown (.md)</string>
+    <string name="export_format_txt">Plain text (.txt)</string>
+
+    <!-- Selection & Note Sheet & Footnotes & In-Book Search -->
+    <string name="selection_sheet_title">Highlight &amp; Quote</string>
+    <string name="action_add_note">Note</string>
+    <string name="action_edit_note">Edit note</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_dictionary">Dictionary</string>
+    <string name="note_placeholder">Write your thought or note…</string>
+    <string name="footnote_sheet_title">Footnote %1$s</string>
+    <string name="in_book_search_title">Search in Book</string>
+    <string name="in_book_search_hint">Find word or phrase…</string>
+    <string name="cd_decrease">Decrease</string>
+    <string name="cd_increase">Increase</string>
+
+    <!-- Plurals -->
+    <plurals name="books_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
+    <plurals name="bookmarks_count">
+        <item quantity="one">%1$d bookmark</item>
+        <item quantity="other">%1$d bookmarks</item>
+    </plurals>
+    <plurals name="quotes_count">
+        <item quantity="one">%1$d quote</item>
+        <item quantity="other">%1$d quotes</item>
+    </plurals>
+    <plurals name="search_hits_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+</resources>

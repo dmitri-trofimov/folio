@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Folio</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_my_books">Мои книги</string>
+    <string name="nav_search">Поиск</string>
+    <string name="nav_reader">Читалка</string>
+    <string name="nav_profile">Профиль</string>
+
+    <!-- Mini-Reader Strip -->
+    <string name="action_read">Читать</string>
+    <string name="cd_mini_reader_cover">Обложка открытой книги</string>
+
+    <!-- My Books Dashboard -->
+    <string name="my_books_title">Мои книги</string>
+    <string name="cd_quick_search">Поиск по библиотеке</string>
+    <string name="cd_quick_import">Импорт книг</string>
+    <string name="reading_goal_set">Поставить цель чтения</string>
+    <string name="reading_goal_progress">Цель чтения: %1$d из %2$d книг</string>
+    <string name="reading_now_title">Читаю сейчас</string>
+    <string name="saved_for_later">Отложено</string>
+    <string name="my_shelves_title">Мои полки</string>
+    <string name="create_shelf_action">Создать полку</string>
+    <string name="shelf_all_books">Все книги</string>
+    <string name="shelf_series">Серии</string>
+    <string name="shelf_authors">Авторы</string>
+    <string name="shelf_finished">Прочитано</string>
+    <string name="shelf_archive">Архив</string>
+    <string name="add_books_cta">Добавить книги</string>
+    <string name="empty_library_title">Библиотека пока пуста</string>
+    <string name="empty_library_subtitle">Добавьте файлы .fb2, .fb2.zip, .fbz или .fb3 с устройства или выберите папку с книгами.</string>
+    <string name="progress_percent_short">%1$d%%</string>
+    <string name="progress_read_percent">Прочитано %1$d%%</string>
+    <string name="status_finished">Прочитано</string>
+
+    <!-- Reading Goal Sheet -->
+    <string name="goal_sheet_title">Цель чтения</string>
+    <string name="goal_enable_label">Отслеживать цель чтения</string>
+    <string name="goal_annual_books_label">Цель на год (книг)</string>
+    <string name="goal_daily_minutes_label">Ежедневная цель (минут)</string>
+    <string name="goal_today_progress">Сегодня: %1$d из %2$d мин</string>
+    <string name="goal_year_progress">За год прочитано: %1$d из %2$d</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_rename">Переименовать</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_reset">Сбросить</string>
+    <string name="action_apply">Применить</string>
+
+    <!-- Section / Shelf List, Sort & Filter -->
+    <string name="cd_back">Назад</string>
+    <string name="cd_toggle_view">Переключить вид списка</string>
+    <string name="cd_sort">Сортировка</string>
+    <string name="cd_filter">Фильтры</string>
+    <string name="cd_more_options">Действия с книгой</string>
+    <string name="sort_sheet_title">Сортировка</string>
+    <string name="sort_recently_read">Недавно открытые</string>
+    <string name="sort_recently_added">Недавно добавленные</string>
+    <string name="sort_title_asc">По названию (А–Я)</string>
+    <string name="sort_author_asc">По автору (А–Я)</string>
+    <string name="sort_series_order">По сериям</string>
+    <string name="sort_year_desc">По году издания</string>
+
+    <string name="filter_sheet_title">Фильтры</string>
+    <string name="filter_format_label">Формат</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_progress_label">Прогресс</string>
+    <string name="filter_not_started">Не начато</string>
+    <string name="filter_in_progress">Читаю сейчас</string>
+    <string name="filter_finished">Прочитано</string>
+    <string name="filter_language_label">Язык</string>
+    <string name="filter_genre_label">Жанр</string>
+    <string name="empty_section_books">В этом разделе пока нет подходящих книг.</string>
+    <string name="series_tag_number">#%1$d</string>
+    <string name="file_size_mb">%1$.1f МБ</string>
+    <string name="file_size_kb">%1$d КБ</string>
+
+    <!-- Shelves Dialogs -->
+    <string name="dialog_create_shelf_title">Новая полка</string>
+    <string name="dialog_rename_shelf_title">Переименовать полку</string>
+    <string name="shelf_name_placeholder">Название полки</string>
+    <string name="assign_shelves_title">Добавить на полку</string>
+    <string name="no_custom_shelves_hint">Создайте собственную полку для удобной сортировки книг.</string>
+
+    <!-- Book Card Screen -->
+    <string name="book_card_start_reading">Начать читать</string>
+    <string name="book_card_continue_reading">Продолжить чтение • %1$d%%</string>
+    <string name="metric_read_label">прочитано</string>
+    <string name="metric_bookmarks_label">закладок</string>
+    <string name="metric_quotes_label">цитат</string>
+    <string name="book_meta_pages_approx">~%1$d стр</string>
+    <string name="book_meta_year">%1$s год</string>
+    <string name="book_series_prefix">серия </string>
+    <string name="book_series_with_num">%1$s (#%2$d)</string>
+    <string name="book_about_heading">О книге</string>
+    <string name="book_read_more">Далее</string>
+    <string name="book_read_less">Свернуть</string>
+    <string name="book_info_heading">Информация</string>
+    <string name="book_info_translator">Переводчик</string>
+    <string name="book_info_publisher">Издательство</string>
+    <string name="book_info_city">Город</string>
+    <string name="book_info_isbn">ISBN</string>
+    <string name="book_info_genres">Жанры</string>
+    <string name="book_info_file">Файл</string>
+    <string name="book_saved_quotes_heading">Сохранённые цитаты</string>
+    <string name="unknown_author">Неизвестный автор</string>
+
+    <!-- Book Options Context Menu -->
+    <string name="opt_about_book">О книге</string>
+    <string name="opt_mark_finished">Отметить прочитанной</string>
+    <string name="opt_reset_progress">Сбросить прогресс</string>
+    <string name="opt_save_for_later">Отложить</string>
+    <string name="opt_remove_from_saved">Убрать из отложенных</string>
+    <string name="opt_add_to_shelf">Добавить на полку</string>
+    <string name="opt_open_toc">Перейти к оглавлению</string>
+    <string name="opt_move_to_archive">Убрать в архив</string>
+    <string name="opt_restore_from_archive">Восстановить из архива</string>
+    <string name="opt_share_file">Экспорт / Поделиться файлом</string>
+    <string name="opt_delete_book">Удалить книгу с устройства</string>
+    <string name="confirm_delete_book_title">Удалить книгу?</string>
+    <string name="confirm_delete_book_body">Удалить «%1$s» и локальные заметки из Folio?</string>
+
+    <!-- Search Tab -->
+    <string name="search_title">Поиск</string>
+    <string name="search_placeholder">Название, автор, серия или цитата…</string>
+    <string name="search_tab_books">Книги (%1$d)</string>
+    <string name="search_tab_quotes">Цитаты (%1$d)</string>
+    <string name="search_empty_prompt">Быстрый офлайн-поиск по названиям, авторам, сериям, аннотациям и цитатам.</string>
+    <string name="search_no_results">По запросу «%1$s» ничего не найдено.</string>
+    <string name="search_browse_genres">Жанры библиотеки</string>
+
+    <!-- Profile Tab -->
+    <string name="profile_title">Профиль и настройки</string>
+    <string name="profile_stats_books">Книг в библиотеке</string>
+    <string name="profile_stats_finished">Прочитано</string>
+    <string name="profile_stats_quotes">Цитат</string>
+    <string name="profile_all_quotes_row">Все цитаты и заметки</string>
+    <string name="profile_export_quotes_md">Экспортировать цитаты (.md)</string>
+    <string name="profile_watched_folders_title">Папки с книгами</string>
+    <string name="profile_add_watched_folder">Добавить папку</string>
+    <string name="profile_rescan_folders">Обновить</string>
+    <string name="profile_no_watched_folders">Папки ещё не выбраны. Подключите папку для автоматического импорта книг.</string>
+    <string name="profile_appearance_language_title">Оформление и язык</string>
+    <string name="profile_language_label">Язык интерфейса</string>
+    <string name="lang_system">Системный</string>
+    <string name="lang_english">English</string>
+    <string name="lang_russian">Русский</string>
+    <string name="profile_theme_label">Тема приложения</string>
+    <string name="app_theme_system">Как в системе</string>
+    <string name="app_theme_light">Светлая</string>
+    <string name="app_theme_dark">Тёмная</string>
+    <string name="app_theme_eink">E-Ink (высокий контраст)</string>
+    <string name="profile_custom_fonts_row">Импортировать свой шрифт (.ttf / .otf)</string>
+    <string name="profile_import_books_row">Импортировать файлы книг (.fb2, .fbz, .fb3)</string>
+
+    <!-- Reader Canvas & Overlays -->
+    <string name="reader_pages_left_chapter">Еще %1$d стр.</string>
+    <string name="reader_page_of_total">%1$d из %2$d</string>
+    <string name="reader_return_to_page">Вернуться на стр. %1$d</string>
+    <string name="cd_reader_search">Поиск по книге</string>
+    <string name="cd_reader_settings">Настройки чтения</string>
+    <string name="cd_reader_lists">Оглавление, закладки, цитаты</string>
+    <string name="cd_reader_bookmark">Добавить закладку</string>
+    <string name="toast_bookmark_added">Закладка добавлена</string>
+    <string name="toast_bookmark_removed">Закладка удалена</string>
+    <string name="toast_imported_count">Добавлено книг: %1$d</string>
+    <string name="toast_import_failed">Не удалось открыть %1$s</string>
+    <string name="brightness_percent">%1$d%%</string>
+
+    <!-- Reader Quick & Full Settings -->
+    <string name="settings_use_system_brightness">Использовать системную яркость</string>
+    <string name="theme_white">Белый</string>
+    <string name="theme_sepia">Сепия</string>
+    <string name="theme_grey">Серый</string>
+    <string name="theme_black">Чёрный</string>
+    <string name="theme_as_system">Как в системе</string>
+    <string name="theme_custom">Своя цветовая схема</string>
+    <string name="settings_font_size">Размер шрифта</string>
+    <string name="settings_font_family">Шрифт</string>
+    <string name="settings_vertical_scroll">Вертикальный скролл</string>
+    <string name="settings_all_settings">Все настройки</string>
+
+    <string name="full_settings_title">Все настройки</string>
+    <string name="settings_section_colors">Цвета и яркость</string>
+    <string name="settings_custom_bg_label">Цвет фона страницы</string>
+    <string name="settings_custom_fg_label">Цвет текста</string>
+    <string name="settings_section_text">Текст</string>
+    <string name="settings_line_spacing">Межстрочный интервал</string>
+    <string name="settings_side_margins">Боковые отступы</string>
+    <string name="margin_narrow">Узкие</string>
+    <string name="margin_standard">Обычные</string>
+    <string name="margin_wide">Широкие</string>
+    <string name="margin_extra_wide">Широкие+</string>
+    <string name="settings_justified">Выравнивание по ширине</string>
+    <string name="settings_hyphenation">Перенос слов</string>
+    <string name="settings_two_columns">Текст в две колонки</string>
+    <string name="settings_section_controls">Управление чтением</string>
+    <string name="settings_orientation">Ориентация</string>
+    <string name="orientation_auto">Автоматически</string>
+    <string name="orientation_portrait">Вертикальная</string>
+    <string name="orientation_landscape">Горизонтальная</string>
+    <string name="settings_page_turn_mode">Способ перелистывания</string>
+    <string name="turn_tap_and_swipe">Нажатие и пролистывание</string>
+    <string name="turn_tap_only">Только нажатие</string>
+    <string name="turn_swipe_only">Только пролистывание</string>
+    <string name="settings_page_animation">Анимация перелистывания</string>
+    <string name="anim_slide">Сдвиг</string>
+    <string name="anim_curl">Листание</string>
+    <string name="anim_none">Без анимации</string>
+    <string name="settings_invert_tap_zones">Инвертировать зоны перелистывания</string>
+    <string name="settings_volume_keys">Листание кнопками громкости</string>
+    <string name="settings_brightness_gesture">Регулировка подсветки жестом</string>
+    <string name="settings_section_page_chrome">Показывать на странице</string>
+    <string name="settings_show_status_bar">Показывать строку состояния</string>
+    <string name="settings_show_book_title">Название книги</string>
+    <string name="settings_show_progress_bar">Показывать прогресс чтения</string>
+    <string name="settings_reset_all">Сбросить все настройки</string>
+    <string name="confirm_reset_settings_title">Сбросить настройки?</string>
+    <string name="confirm_reset_settings_body">Восстановить стандартные параметры шрифта, цвета и управления?</string>
+
+    <!-- TOC / Bookmarks / Quotes Sheet -->
+    <string name="tab_toc">ОГЛАВЛЕНИЕ</string>
+    <string name="tab_bookmarks">ЗАКЛАДКИ</string>
+    <string name="tab_quotes">ЦИТАТЫ</string>
+    <string name="empty_toc">В этой книге нет оглавления.</string>
+    <string name="empty_bookmarks">Закладок пока нет. Нажмите на значок закладки во время чтения.</string>
+    <string name="empty_quotes">Цитат пока нет. Удерживайте абзац в читалке, чтобы выделить фрагмент или добавить заметку.</string>
+    <string name="bookmark_default_title">Страница %1$d</string>
+    <string name="export_all_quotes">Экспортировать все цитаты</string>
+    <string name="export_format_markdown">Markdown (.md)</string>
+    <string name="export_format_txt">Текст (.txt)</string>
+
+    <!-- Selection & Note Sheet & Footnotes & In-Book Search -->
+    <string name="selection_sheet_title">Цитата и заметка</string>
+    <string name="action_add_note">Заметка</string>
+    <string name="action_edit_note">Изменить заметку</string>
+    <string name="action_copy">Скопировать</string>
+    <string name="action_share">Поделиться</string>
+    <string name="action_dictionary">Перевод / Словарь</string>
+    <string name="note_placeholder">Введите вашу заметку…</string>
+    <string name="footnote_sheet_title">Сноска %1$s</string>
+    <string name="in_book_search_title">Поиск по книге</string>
+    <string name="in_book_search_hint">Слово или фраза…</string>
+    <string name="cd_decrease">Уменьшить</string>
+    <string name="cd_increase">Увеличить</string>
+
+    <!-- Plurals (one, few, many, other mandatory for Russian) -->
+    <plurals name="books_count">
+        <item quantity="one">%1$d книга</item>
+        <item quantity="few">%1$d книги</item>
+        <item quantity="many">%1$d книг</item>
+        <item quantity="other">%1$d книг</item>
+    </plurals>
+    <plurals name="bookmarks_count">
+        <item quantity="one">%1$d закладка</item>
+        <item quantity="few">%1$d закладки</item>
+        <item quantity="many">%1$d закладок</item>
+        <item quantity="other">%1$d закладок</item>
+    </plurals>
+    <plurals name="quotes_count">
+        <item quantity="one">%1$d цитата</item>
+        <item quantity="few">%1$d цитаты</item>
+        <item quantity="many">%1$d цитат</item>
+        <item quantity="other">%1$d цитат</item>
+    </plurals>
+    <plurals name="search_hits_count">
+        <item quantity="one">%1$d совпадение</item>
+        <item quantity="few">%1$d совпадения</item>
+        <item quantity="many">%1$d совпадений</item>
+        <item quantity="other">%1$d совпадений</item>
+    </plurals>
+</resources>

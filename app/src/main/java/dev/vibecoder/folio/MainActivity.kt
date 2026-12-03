@@ -1,0 +1,565 @@
+package dev.vibecoder.folio
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.vibecoder.folio.core.domain.AppLanguage
+import dev.vibecoder.folio.core.domain.BookDocument
+import dev.vibecoder.folio.core.domain.BookLocator
+import dev.vibecoder.folio.core.domain.LibraryBook
+import dev.vibecoder.folio.core.domain.SortOption
+import kotlinx.coroutines.flow.first
+import dev.vibecoder.folio.ui.FolioViewModel
+import dev.vibecoder.folio.ui.UiMessageEvent
+import dev.vibecoder.folio.ui.components.AssignBookToShelvesDialog
+import dev.vibecoder.folio.ui.components.BookOptionsBottomSheet
+import dev.vibecoder.folio.ui.components.FolioBottomNavBar
+import dev.vibecoder.folio.ui.components.PersistentMiniReaderStrip
+import dev.vibecoder.folio.ui.components.ReadingGoalBottomSheet
+import dev.vibecoder.folio.ui.navigation.FolioScreen
+import dev.vibecoder.folio.ui.navigation.ReaderListsTab
+import dev.vibecoder.folio.ui.navigation.RootTab
+import dev.vibecoder.folio.ui.navigation.SectionKind
+import dev.vibecoder.folio.ui.screens.AllQuotesHubScreen
+import dev.vibecoder.folio.ui.screens.AuthorsDirectoryScreen
+import dev.vibecoder.folio.ui.screens.BookCardScreen
+import dev.vibecoder.folio.ui.screens.MyBooksScreen
+import dev.vibecoder.folio.ui.screens.ProfileScreen
+import dev.vibecoder.folio.ui.screens.SearchScreen
+import dev.vibecoder.folio.ui.screens.SectionBookListScreen
+import dev.vibecoder.folio.ui.screens.SeriesDirectoryScreen
+import dev.vibecoder.folio.ui.screens.reader.ReaderScreen
+import dev.vibecoder.folio.ui.theme.FolioAppTheme
+import dev.vibecoder.folio.ui.theme.FolioTheme
+import dev.vibecoder.folio.ui.theme.ReaderPalettes
+
+class MainActivity : AppCompatActivity() {
+
+    private var folioViewModelRef: FolioViewModel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val isSystemNight =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val transparentBarStyle = if (isSystemNight) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(
+            statusBarStyle = transparentBarStyle,
+            navigationBarStyle = transparentBarStyle,
+        )
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+        super.onCreate(savedInstanceState)
+
+        val appContainer = (application as FolioApplication).container
+
+        setContent {
+            val vm: FolioViewModel = viewModel(factory = FolioViewModel.factory(appContainer))
+            folioViewModelRef = vm
+
+            LaunchedEffect(Unit) {
+                val persisted = appContainer.preferences.state.first()
+                if (persisted.appLanguage == AppLanguage.SYSTEM && AppCompatDelegate.getApplicationLocales().isEmpty) {
+                    val preferred = FolioViewModel.resolveSystemPreferredLocaleList()
+                    if (!preferred.isEmpty) {
+                        AppCompatDelegate.setApplicationLocales(preferred)
+                    }
+                }
+                intent?.data?.let { uri -> vm.handleDeepLinkUri(uri) }
+            }
+
+            val prefs by vm.preferencesState.collectAsStateWithLifecycle()
+
+            FolioAppTheme(themeMode = prefs.appThemeMode) {
+                FolioAppRoot(vm = vm)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { uri ->
+            folioViewModelRef?.handleDeepLinkUri(uri)
+        }
+    }
+}
+
+@Composable
+fun FolioAppRoot(vm: FolioViewModel) {
+    val context = LocalContext.current
+    val colors = FolioTheme.colors
+
+    val prefs by vm.preferencesState.collectAsStateWithLifecycle()
+    val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+    val backStack by vm.backStack.collectAsStateWithLifecycle()
+
+    val allBooks by vm.allBooks.collectAsStateWithLifecycle()
+    val nonArchivedBooks by vm.activeNonArchivedBooks.collectAsStateWithLifecycle()
+    val readingNowBooks by vm.readingNowBooks.collectAsStateWithLifecycle()
+    val postponedBooks by vm.postponedBooks.collectAsStateWithLifecycle()
+    val finishedBooks by vm.finishedBooks.collectAsStateWithLifecycle()
+    val archivedBooks by vm.archivedBooks.collectAsStateWithLifecycle()
+    val seriesSummaries by vm.seriesSummaries.collectAsStateWithLifecycle()
+    val authorSummaries by vm.authorSummaries.collectAsStateWithLifecycle()
+    val shelves by vm.shelves.collectAsStateWithLifecycle()
+    val shelfBookMap by vm.shelfBookMap.collectAsStateWithLifecycle()
+    val allQuotes by vm.allQuotes.collectAsStateWithLifecycle()
+    val watchedFolders by vm.watchedFolders.collectAsStateWithLifecycle()
+    val miniReaderBook by vm.miniReaderBook.collectAsStateWithLifecycle()
+    val finishedThisYear by vm.finishedThisYearCount.collectAsStateWithLifecycle()
+    val todayMinutes by vm.todayMinutesRead.collectAsStateWithLifecycle()
+
+    val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
+    val searchedBooks by vm.searchedBooks.collectAsStateWithLifecycle()
+    val searchedQuotes by vm.searchedQuotes.collectAsStateWithLifecycle()
+
+    var activeOptionsBook by remember { mutableStateOf<LibraryBook?>(null) }
+    var assignShelfBook by remember { mutableStateOf<LibraryBook?>(null) }
+    var showGoalSheet by remember { mutableStateOf(false) }
+
+    // SAF File / Folder / Font Launchers
+    val bookPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            vm.importDocumentUris(uris)
+        }
+    }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null) {
+            vm.addWatchedFolder(context, treeUri)
+        }
+    }
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { fontUri ->
+        if (fontUri != null) {
+            vm.importCustomFont(fontUri)
+        }
+    }
+
+    fun launchBookPicker() {
+        bookPickerLauncher.launch(arrayOf("*/*"))
+    }
+
+    // Toast feedback for imports & bookmarks
+    LaunchedEffect(vm) {
+        vm.uiEvents.collect { event ->
+            val msg = when (event) {
+                is UiMessageEvent.ImportedBooks -> context.getString(R.string.toast_imported_count, event.count)
+                is UiMessageEvent.ImportFailed -> context.getString(R.string.toast_import_failed, event.fileName)
+                UiMessageEvent.BookmarkAdded -> context.getString(R.string.toast_bookmark_added)
+                UiMessageEvent.BookmarkRemoved -> context.getString(R.string.toast_bookmark_removed)
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val currentScreen = backStack.lastOrNull() ?: FolioScreen.HomeTabs
+    val view = LocalView.current
+    val isReaderScreen = currentScreen is FolioScreen.Reader
+    val isBookCardScreen = currentScreen is FolioScreen.BookCard
+
+    // Keep system bars transparent (no OS contrast scrim) with icon polarity matching the active app theme
+    LaunchedEffect(colors.isDark, isReaderScreen, isBookCardScreen) {
+        if (!isReaderScreen) {
+            val activity = context as? Activity ?: return@LaunchedEffect
+            activity.window.isStatusBarContrastEnforced = false
+            activity.window.isNavigationBarContrastEnforced = false
+            val controller = WindowCompat.getInsetsController(activity.window, view)
+            controller.isAppearanceLightStatusBars = !colors.isDark && !isBookCardScreen
+            controller.isAppearanceLightNavigationBars = !colors.isDark
+        }
+    }
+
+    BackHandler(enabled = backStack.size > 1) {
+        vm.popBack()
+    }
+
+    // Global Dialogs & Bottom Sheets
+    activeOptionsBook?.let { targetBook ->
+        BookOptionsBottomSheet(
+            book = targetBook,
+            onDismiss = { activeOptionsBook = null },
+            onAboutBook = { vm.openBookCard(targetBook.id) },
+            onToggleFinished = { vm.toggleFinishedOrReset(targetBook) },
+            onTogglePostponed = { vm.togglePostponed(targetBook) },
+            onAddToShelf = { assignShelfBook = targetBook },
+            onOpenToc = { vm.openReader(targetBook.id, ReaderListsTab.TOC) },
+            onToggleArchive = { vm.toggleArchived(targetBook) },
+            onShareFile = { vm.shareBookFile(context, targetBook) },
+            onDeleteBook = { vm.deleteBook(targetBook.id) },
+        )
+    }
+
+    assignShelfBook?.let { targetBook ->
+        AssignBookToShelvesDialog(
+            book = targetBook,
+            shelves = shelves,
+            shelfBookMap = shelfBookMap,
+            onToggleShelf = { shelfId, assigned -> vm.setBookInShelf(shelfId, targetBook.id, assigned) },
+            onCreateShelf = { name -> vm.createShelf(name) },
+            onDismiss = { assignShelfBook = null },
+        )
+    }
+
+    if (showGoalSheet) {
+        ReadingGoalBottomSheet(
+            config = prefs.readingGoal,
+            finishedThisYear = finishedThisYear,
+            todayMinutes = todayMinutes,
+            onSave = { vm.updateReadingGoal(it) },
+            onDismiss = { showGoalSheet = false },
+        )
+    }
+
+    // Full-screen Reader bypasses bottom navigation & mini-reader strip
+    if (currentScreen is FolioScreen.Reader) {
+        ActiveReaderHost(
+            vm = vm,
+            bookId = currentScreen.bookId,
+            initialListsTab = currentScreen.initialListsTab,
+            onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
+        )
+        return
+    }
+
+    // Global Shell: Screen Content + Persistent Mini-Reader Strip + 4-Tab Bottom Navigation
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.backgroundPrimary),
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            when (currentScreen) {
+                FolioScreen.HomeTabs -> {
+                    when (selectedTab) {
+                        RootTab.MY_BOOKS -> {
+                            MyBooksScreen(
+                                allNonArchivedCount = nonArchivedBooks.size,
+                                readingNowBooks = readingNowBooks,
+                                postponedCount = postponedBooks.size,
+                                seriesCount = seriesSummaries.size,
+                                authorsCount = authorSummaries.size,
+                                finishedCount = finishedBooks.size,
+                                archivedCount = archivedBooks.size,
+                                customShelves = shelves,
+                                readingGoal = prefs.readingGoal,
+                                finishedThisYear = finishedThisYear,
+                                onQuickSearch = { vm.selectRootTab(RootTab.SEARCH) {} },
+                                onImportBooks = ::launchBookPicker,
+                                onOpenGoalSheet = { showGoalSheet = true },
+                                onOpenSection = { kind, id, title ->
+                                    vm.navigateTo(FolioScreen.SectionList(kind, id, title))
+                                },
+                                onOpenSeriesDirectory = { vm.navigateTo(FolioScreen.SeriesDirectory) },
+                                onOpenAuthorsDirectory = { vm.navigateTo(FolioScreen.AuthorsDirectory) },
+                                onOpenBookCard = { vm.openBookCard(it.id) },
+                                onOpenBookOptions = { activeOptionsBook = it },
+                                onCreateShelf = { vm.createShelf(it) },
+                                onRenameShelf = { shelf, newName -> vm.renameShelf(shelf.id, newName) },
+                                onDeleteShelf = { vm.deleteShelf(it.id) },
+                            )
+                        }
+
+                        RootTab.SEARCH -> {
+                            val allGenres = remember(nonArchivedBooks) {
+                                nonArchivedBooks.flatMap { it.genres }.distinct().sorted()
+                            }
+                            SearchScreen(
+                                query = searchQuery,
+                                onQueryChange = vm::updateSearchQuery,
+                                matchedBooks = searchedBooks,
+                                matchedQuotes = searchedQuotes,
+                                allGenres = allGenres,
+                                onOpenBookCard = { vm.openBookCard(it.id) },
+                                onReadBook = { vm.openReader(it.id) },
+                                onOpenBookOptions = { activeOptionsBook = it },
+                                onOpenQuoteInReader = { q -> vm.openReader(q.bookId, ReaderListsTab.QUOTES) },
+                                onSelectGenre = { genre ->
+                                    vm.navigateTo(FolioScreen.SectionList(SectionKind.GENRE_BOOKS, genre, genre))
+                                },
+                            )
+                        }
+
+                        RootTab.PROFILE -> {
+                            ProfileScreen(
+                                totalBooksCount = nonArchivedBooks.size,
+                                finishedBooksCount = finishedBooks.size,
+                                totalQuotesCount = allQuotes.size,
+                                readingGoal = prefs.readingGoal,
+                                finishedThisYear = finishedThisYear,
+                                todayMinutes = todayMinutes,
+                                watchedFolders = watchedFolders,
+                                currentLanguage = prefs.appLanguage,
+                                currentThemeMode = prefs.appThemeMode,
+                                onOpenGoalSheet = { showGoalSheet = true },
+                                onOpenAllQuotes = { vm.navigateTo(FolioScreen.AllQuotesHub) },
+                                onExportAllQuotes = { vm.shareQuotesExport(context, null, allQuotes, markdown = true) },
+                                onAddWatchedFolder = { folderPickerLauncher.launch(null) },
+                                onRescanFolders = vm::rescanWatchedFolders,
+                                onRemoveFolder = vm::removeWatchedFolder,
+                                onImportBooks = ::launchBookPicker,
+                                onImportCustomFont = { fontPickerLauncher.launch(arrayOf("*/*")) },
+                                onSelectLanguage = vm::setAppLanguage,
+                                onSelectThemeMode = vm::setAppThemeMode,
+                            )
+                        }
+
+                        RootTab.READER -> Unit
+                    }
+                }
+
+                is FolioScreen.SectionList -> {
+                    val (sectionTitle, booksForSection, defaultSort) = when (currentScreen.kind) {
+                        SectionKind.ALL_BOOKS -> Triple(
+                            stringResource(R.string.shelf_all_books),
+                            nonArchivedBooks,
+                            SortOption.RECENTLY_READ,
+                        )
+                        SectionKind.READING_NOW -> Triple(
+                            stringResource(R.string.reading_now_title),
+                            readingNowBooks,
+                            SortOption.RECENTLY_READ,
+                        )
+                        SectionKind.POSTPONED -> Triple(
+                            stringResource(R.string.saved_for_later),
+                            postponedBooks,
+                            SortOption.RECENTLY_ADDED,
+                        )
+                        SectionKind.FINISHED -> Triple(
+                            stringResource(R.string.shelf_finished),
+                            finishedBooks,
+                            SortOption.RECENTLY_READ,
+                        )
+                        SectionKind.ARCHIVE -> Triple(
+                            stringResource(R.string.shelf_archive),
+                            archivedBooks,
+                            SortOption.RECENTLY_ADDED,
+                        )
+                        SectionKind.CUSTOM_SHELF -> {
+                            val ids = shelfBookMap[currentScreen.targetId].orEmpty()
+                            Triple(
+                                currentScreen.customTitle ?: stringResource(R.string.my_shelves_title),
+                                nonArchivedBooks.filter { it.id in ids },
+                                SortOption.RECENTLY_ADDED,
+                            )
+                        }
+                        SectionKind.SERIES_BOOKS -> Triple(
+                            currentScreen.customTitle ?: stringResource(R.string.shelf_series),
+                            nonArchivedBooks.filter { it.seriesName.equals(currentScreen.targetId, ignoreCase = true) },
+                            SortOption.SERIES_ORDER,
+                        )
+                        SectionKind.AUTHOR_BOOKS -> Triple(
+                            currentScreen.customTitle ?: stringResource(R.string.shelf_authors),
+                            nonArchivedBooks.filter { b -> b.authors.any { it.equals(currentScreen.targetId, ignoreCase = true) } },
+                            SortOption.TITLE_ASC,
+                        )
+                        SectionKind.GENRE_BOOKS -> Triple(
+                            currentScreen.customTitle.orEmpty(),
+                            nonArchivedBooks.filter { b -> b.genres.any { it.equals(currentScreen.targetId, ignoreCase = true) } },
+                            SortOption.RECENTLY_READ,
+                        )
+                    }
+
+                    SectionBookListScreen(
+                        title = sectionTitle,
+                        sourceBooks = booksForSection,
+                        defaultSort = defaultSort,
+                        onBack = { vm.popBack() },
+                        onOpenBookCard = { vm.openBookCard(it.id) },
+                        onReadBook = { vm.openReader(it.id) },
+                        onOpenBookOptions = { activeOptionsBook = it },
+                        onImportBooks = ::launchBookPicker,
+                    )
+                }
+
+                FolioScreen.SeriesDirectory -> {
+                    SeriesDirectoryScreen(
+                        series = seriesSummaries,
+                        onBack = { vm.popBack() },
+                        onSelectSeries = { s ->
+                            vm.navigateTo(FolioScreen.SectionList(SectionKind.SERIES_BOOKS, s.name, s.name))
+                        },
+                    )
+                }
+
+                FolioScreen.AuthorsDirectory -> {
+                    AuthorsDirectoryScreen(
+                        authors = authorSummaries,
+                        onBack = { vm.popBack() },
+                        onSelectAuthor = { a ->
+                            vm.navigateTo(FolioScreen.SectionList(SectionKind.AUTHOR_BOOKS, a.fullName, a.fullName))
+                        },
+                    )
+                }
+
+                FolioScreen.AllQuotesHub -> {
+                    AllQuotesHubScreen(
+                        quotes = allQuotes,
+                        onBack = { vm.popBack() },
+                        onOpenQuote = { q -> vm.openReader(q.bookId, ReaderListsTab.QUOTES) },
+                        onExportMarkdown = { vm.shareQuotesExport(context, null, allQuotes, markdown = true) },
+                    )
+                }
+
+                is FolioScreen.BookCard -> {
+                    val observedBook by vm.observeBook(currentScreen.bookId).collectAsStateWithLifecycle(
+                        initialValue = allBooks.firstOrNull { it.id == currentScreen.bookId },
+                    )
+                    val book = observedBook
+                    if (book != null) {
+                        val bookQuotes by vm.observeQuotes(book.id, book.title, book.displayAuthors)
+                            .collectAsStateWithLifecycle(initialValue = emptyList())
+
+                        BookCardScreen(
+                            book = book,
+                            quotes = bookQuotes,
+                            onBack = { vm.popBack() },
+                            onReadBook = { vm.openReader(book.id) },
+                            onTogglePostponed = { vm.togglePostponed(book) },
+                            onOpenOptions = { activeOptionsBook = book },
+                            onOpenBookmarks = { vm.openReader(book.id, ReaderListsTab.BOOKMARKS) },
+                            onOpenQuotes = { vm.openReader(book.id, ReaderListsTab.QUOTES) },
+                            onClickAuthor = { authorName ->
+                                vm.navigateTo(FolioScreen.SectionList(SectionKind.AUTHOR_BOOKS, authorName, authorName))
+                            },
+                            onClickSeries = { seriesName ->
+                                vm.navigateTo(FolioScreen.SectionList(SectionKind.SERIES_BOOKS, seriesName, seriesName))
+                            },
+                            onClickGenre = { genre ->
+                                vm.navigateTo(FolioScreen.SectionList(SectionKind.GENRE_BOOKS, genre, genre))
+                            },
+                        )
+                    }
+                }
+
+                is FolioScreen.Reader -> Unit
+            }
+        }
+
+        // Persistent Mini-Reader Strip above Bottom Navigation whenever an active book exists!
+        miniReaderBook?.let { activeBook ->
+            PersistentMiniReaderStrip(
+                book = activeBook,
+                onOpenBookCard = { vm.openBookCard(activeBook.id) },
+                onContinueReading = { vm.openReader(activeBook.id) },
+            )
+        }
+
+        FolioBottomNavBar(
+            selectedTab = selectedTab,
+            onSelectTab = { tab ->
+                vm.selectRootTab(tab, onEmptyReaderRequestImport = ::launchBookPicker)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ActiveReaderHost(
+    vm: FolioViewModel,
+    bookId: String,
+    initialListsTab: ReaderListsTab?,
+    onImportCustomFont: () -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs by vm.preferencesState.collectAsStateWithLifecycle()
+    val colors = FolioTheme.colors
+    val book by vm.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
+    val bookmarks by vm.observeBookmarks(bookId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val quotes by vm.observeQuotes(bookId, book?.title.orEmpty(), book?.displayAuthors.orEmpty())
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var loadedDoc by remember(bookId) { mutableStateOf<BookDocument?>(null) }
+    var initialLocator by remember(bookId) { mutableStateOf(BookLocator()) }
+    var isReady by remember(bookId) { mutableStateOf(false) }
+
+    LaunchedEffect(bookId) {
+        val pos = vm.getReadingPosition(bookId)
+        if (pos != null) {
+            initialLocator = pos.locator
+        }
+        loadedDoc = vm.loadBookDocument(bookId)
+        isReady = true
+    }
+
+    if (!isReady) {
+        val loadingBg = ReaderPalettes.resolve(prefs.readerSettings, isEink = colors.isEink).pageBackground
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(loadingBg),
+        )
+        return
+    }
+
+    ReaderScreen(
+        bookId = bookId,
+        document = loadedDoc,
+        initialLocator = initialLocator,
+        initialListsTab = initialListsTab,
+        settings = prefs.readerSettings,
+        isEinkMode = colors.isEink,
+        bookmarks = bookmarks,
+        quotes = quotes,
+        fontRegistry = vm.container.fontRegistry,
+        onBack = { vm.popBack() },
+        onSavePosition = { loc, prog, curP, totP, ch ->
+            vm.saveReadingPosition(bookId, loc, prog, curP, totP, ch)
+        },
+        onLogSession = { startedAt, secs, chars ->
+            vm.logReadingSession(bookId, startedAt, secs, chars)
+        },
+        onUpdateSettings = vm::updateReaderSettings,
+        onResetSettings = vm::resetReaderSettings,
+        onImportCustomFont = onImportCustomFont,
+        onToggleBookmark = { existingId, title, ch, snippet, loc, prog ->
+            vm.toggleBookmarkOnPage(bookId, existingId, title, ch, snippet, loc, prog)
+        },
+        onRenameBookmark = { bm, newTitle -> vm.renameBookmark(bm.id, newTitle) },
+        onDeleteBookmark = { bm -> vm.deleteBookmark(bm.id) },
+        onAddQuote = { ch, selText, note, hex, sLoc, eLoc, prog ->
+            vm.addQuote(bookId, ch, selText, note, hex, sLoc, eLoc, prog)
+        },
+        onUpdateQuote = { id, note, hex -> vm.updateQuote(id, note, hex) },
+        onDeleteQuote = { q -> vm.deleteQuote(q.id) },
+        onExportQuotes = { md ->
+            vm.shareQuotesExport(context, loadedDoc?.metadata?.title, quotes, markdown = md)
+        },
+    )
+}

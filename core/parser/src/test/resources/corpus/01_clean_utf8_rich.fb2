@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf_cyberpunk</genre>
+      <genre>prose_contemporary</genre>
+      <author>
+        <first-name>Elena</first-name>
+        <middle-name>Viktorovna</middle-name>
+        <last-name>Morozova</last-name>
+      </author>
+      <author>
+        <first-name>Marcus</first-name>
+        <last-name>Vance</last-name>
+      </author>
+      <book-title>Architects of Silent Paper</book-title>
+      <annotation>
+        <p>A comprehensive UTF-8 FictionBook 2.0 reference volume testing multi-author metadata, nested chapters, epigraphs, poetry, tables, inline typography, images, and linked footnotes.</p>
+      </annotation>
+      <keywords>offline, typography, pagination, cyberpunk</keywords>
+      <date value="2025-04-12">2025</date>
+      <coverpage><image l:href="#cover.png"/></coverpage>
+      <lang>en</lang>
+      <src-lang>ru</src-lang>
+      <translator>
+        <first-name>Arthur</first-name>
+        <last-name>Pendleton</last-name>
+      </translator>
+      <sequence name="The Folio Chronicles" number="1"/>
+    </title-info>
+    <publish-info>
+      <book-name>Architects of Silent Paper</book-name>
+      <publisher>Northern Meridian Press</publisher>
+      <city>Tallinn</city>
+      <year>2025</year>
+      <isbn>978-9916-0-0001-4</isbn>
+    </publish-info>
+    <document-info>
+      <id>folio-fixture-01-utf8-rich</id>
+      <version>1.2</version>
+    </document-info>
+  </description>
+  <body>
+    <title><p>Architects of Silent Paper</p></title>
+    <epigraph>
+      <p>Paper remembers even when the network forgets.</p>
+      <text-author>Old Archivist Proverb</text-author>
+    </epigraph>
+    <section id="part1">
+      <title><p>Part I. Foundations of Ink</p></title>
+      <section id="ch1">
+        <title><p>Chapter 1. The Quiet Margin</p></title>
+        <p>In the winter of twenty-forty, every library rediscovered the beauty of <strong>local-first</strong> books, <em>deterministic</em> pagination, <strikethrough>cloud lock-in</strikethrough>, inline <code>StaticLayout</code> metrics, H<sub>2</sub>O chemistry, and E=mc<sup>2</sup> superscripts<a l:href="#fn1" type="note">[1]</a>.</p>
+        <p>Long paragraphs exercise line breaking, inter-word justification, and English hyphenation across narrow and wide viewports without losing a single character at page boundaries. Extraordinary electroencephalographic instrumentation requires uncompromisingly accurate hyphenation.</p>
+        <subtitle>Verse Fragment</subtitle>
+        <poem>
+          <stanza>
+            <v>Turn the leaf without a sound,</v>
+            <v>Where sepia light and ink are bound.</v>
+          </stanza>
+          <stanza>
+            <v>No distant server tracks the line,</v>
+            <v>Every margin yours and mine.</v>
+          </stanza>
+        </poem>
+        <cite>
+          <p>A reader who owns the file owns the silence around it.</p>
+          <text-author>M. Vance, Notebooks</text-author>
+        </cite>
+      </section>
+      <section id="ch2">
+        <title><p>Chapter 2. Measurements and Figures</p></title>
+        <p>Below is an inline diagram followed by a structured comparison table<a l:href="#fn2" type="note">[2]</a>.</p>
+        <image l:href="#figure1.png" title="Figure 1. Optical Margin Grid"/>
+        <table>
+          <tr><th>Theme</th><th>Canvas</th><th>Text</th></tr>
+          <tr><td>Light</td><td>#FFFFFF</td><td>#000000</td></tr>
+          <tr><td>Sepia</td><td>#F9F2E2</td><td>#000000</td></tr>
+          <tr><td>Dark</td><td>#000000</td><td>#C4C4C6</td></tr>
+        </table>
+      </section>
+    </section>
+  </body>
+  <body name="notes">
+    <title><p>Notes</p></title>
+    <section id="fn1">
+      <title><p>1</p></title>
+      <p>First footnote verifying inline bottom-sheet preview without losing reading position.</p>
+    </section>
+    <section id="fn2">
+      <title><p>2</p></title>
+      <p>Second footnote referencing optical margin proportions in traditional bookbinding.</p>
+    </section>
+  </body>
+  <binary id="cover.png" content-type="image/png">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</binary>
+  <binary id="figure1.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAMgAAAB4CAIAAAA48Cq8AAADHElEQVR42u3SyU5bQRRF0frJ/HAIDgQwrcGhCaY1jelJN0rq1fDec6VCcg2evKU1OjrDnf6+ngNzl/68nAFzR1ggLPQqrAkwd4SFNmH9fp4Y/z4l4EN8RTosPwKRKKxTo/xOgUoyGMICYYGwsOhh/Xr6YeSfH4GIDIawQFjoVVgnRvmdAJVkMIQFwkKPwvr5eGLknx+BiAwmT8dG+R0DlWQwhAXCAmFh0cN6fzwy8s+PQEQGk94fjozu50YgIoMhLBAWehXWoVF+h0AlGQxhoU1Ybw+HRv75EYjIYNLb7LvR/dwIRGQwhAXCAmGBsMZG+Y2BSjKY9DobG/nnRyAig0mv92Oj+7kRiMhgCAutwjowyu8AqCSDISy0Cevl/sDIPz8CERlMnvaN8tsHKslg0svdvtH93AhEZDCEBcJCr8IaGeU3AirJYNLz3cjIPz8CERkMYaFRWLcjo/u5EYjIYPK0Z5TfHlBJBkNYICz0KKyn2z0j//wIRGQwedo1ym8XqCSDSU83u0b3cyMQkcEQFlqFtWOU3w5QSQaTHm92jPzzIxCRwRAWCAt9Cmu6bXQ/NwIRGQxhgbDQo7AepttG/vkRiMhg8rRllN8WUEkGQ1hoFNb1ltH93AhEZDB52jTKbxOoJIMhLLQJa3a9aeSfH4GIDIaw0CqsoVF+Q6CSDCbNroZG93MjEJHBEBbahHV/NTTyz49ARAaTpw2j/DaASjIYwgJhoU9hXW4Y3c+NQEQGk6d1o/zWgUoymHR3uW7knx+BiAyGsNAqrDWj/NaASjIYwkKjsC7WjO7nRiAigyEstAnr9uKbkX9+BCIyGMICYYGwsPBhna8a3c+NQEQGk27OV4388yMQkcEQFlqFtWKU3wpQSQZDWCAs9CmssxWj+7kRiMhg0vTsq5F/fgQiMhjCAmGBsEBYA6P8BkAlGUyaTgZG93MjEJHBpOvJwMg/PwIRGQxhoVVYy0b5LQOVZDCEBcJCj8K6Ov1i5J8fgYgMhrBAWCAsENaSUX5LQCUZjA4L+BAR1uWPJWDuCAutwvoMzB1hgbBAWFhw/wF5w7CilHF9/gAAAABJRU5ErkJggg==</binary>
+</FictionBook>

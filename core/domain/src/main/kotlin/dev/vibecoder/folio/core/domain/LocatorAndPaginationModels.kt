@@ -1,0 +1,151 @@
+package dev.vibecoder.folio.core.domain
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class BookLocator(
+    val bodyIndex: Int = 0,
+    val blockIndex: Int = 0,
+    val charOffset: Int = 0,
+) : Comparable<BookLocator> {
+    override fun compareTo(other: BookLocator): Int {
+        if (bodyIndex != other.bodyIndex) return bodyIndex.compareTo(other.bodyIndex)
+        if (blockIndex != other.blockIndex) return blockIndex.compareTo(other.blockIndex)
+        return charOffset.compareTo(other.charOffset)
+    }
+}
+
+@Serializable
+data class BookSelectionRange(
+    val start: BookLocator,
+    val end: BookLocator,
+    val selectedText: String,
+)
+
+@Serializable
+data class PaginationConfig(
+    val viewportWidthPx: Int,
+    val viewportHeightPx: Int,
+    val density: Float = 2.625f,
+    val fontScale: Float = 1.0f,
+    val fontFamily: String = "PT Serif",
+    val fontSizeSp: Int = 20,
+    val lineSpacingMultiplier: Float = 1.3f,
+    val sideMarginDp: Int = 20,
+    val justified: Boolean = true,
+    val hyphenation: Boolean = true,
+    val twoColumns: Boolean = false,
+    val lang: String = "en",
+) {
+    fun configHash(): String = buildString {
+        append(viewportWidthPx).append('x').append(viewportHeightPx)
+        append('@').append((density * 100).toInt())
+        append('s').append((fontScale * 100).toInt())
+        append('|').append(fontFamily)
+        append('|').append(fontSizeSp)
+        append('|').append((lineSpacingMultiplier * 100).toInt())
+        append('|').append(sideMarginDp)
+        append('|').append(if (justified) 1 else 0)
+        append('|').append(if (hyphenation) 1 else 0)
+        append('|').append(if (twoColumns) 2 else 1)
+        append('|').append(lang.lowercase())
+    }
+}
+
+@Serializable
+enum class PageSliceKind {
+    SECTION_TITLE,
+    SUBTITLE,
+    PARAGRAPH,
+    CODE_LINE,
+    EPIGRAPH,
+    EPIGRAPH_AUTHOR,
+    POEM,
+    QUOTE,
+    LIST,
+    TABLE,
+    IMAGE,
+    EMPTY_LINE,
+}
+
+@Serializable
+data class PageElementSlice(
+    val bodyIndex: Int = 0,
+    val blockIndex: Int,
+    val startOffset: Int,
+    val endOffset: Int,
+    val text: String,
+    val spans: List<InlineSpan> = emptyList(),
+    val kind: PageSliceKind,
+    val depth: Int = 0,
+    val indentFirstLine: Boolean = false,
+    val isBulletItem: Boolean = false,
+    val inCite: Boolean = false,
+    val isContinuation: Boolean = false,
+    val columnIndex: Int = 0,
+    val yTopPx: Int = 0,
+    val heightPx: Int = 0,
+    val topGapPx: Int = 0,
+    val bottomGapPx: Int = 0,
+    val imageId: String? = null,
+    val imageCaption: String? = null,
+    val tableRows: List<TableRow> = emptyList(),
+)
+
+@Serializable
+data class ReflowPage(
+    val pageIndex: Int,
+    val slices: List<PageElementSlice>,
+    val startLocator: BookLocator,
+    val endLocator: BookLocator,
+    val chapterTitle: String? = null,
+    val pagesLeftInChapter: Int = 0,
+) {
+    fun joinedText(): String = slices.joinToString("") { it.text }
+}
+
+@Serializable
+data class PaginatedBook(
+    val config: PaginationConfig,
+    val pages: List<ReflowPage>,
+    val tocPageNumbers: Map<Int, Int> = emptyMap(),
+) {
+    val totalPages: Int get() = pages.size.coerceAtLeast(1)
+
+    fun pageForLocator(locator: BookLocator): Int {
+        if (pages.isEmpty()) return 0
+        for (page in pages) {
+            for (slice in page.slices) {
+                if (slice.bodyIndex == locator.bodyIndex && slice.blockIndex == locator.blockIndex) {
+                    val sliceLen = slice.endOffset - slice.startOffset
+                    if (sliceLen == 0 && locator.charOffset == slice.startOffset) {
+                        return page.pageIndex
+                    }
+                    if (locator.charOffset >= slice.startOffset && locator.charOffset < slice.endOffset) {
+                        return page.pageIndex
+                    }
+                }
+            }
+        }
+        // Fallback: closest page whose startLocator <= locator
+        var best = 0
+        for (page in pages) {
+            if (page.startLocator <= locator) {
+                best = page.pageIndex
+            } else {
+                break
+            }
+        }
+        return best
+    }
+
+    fun reconstructBlockTexts(): Map<Int, String> {
+        val builders = linkedMapOf<Int, StringBuilder>()
+        for (page in pages) {
+            for (slice in page.slices) {
+                builders.getOrPut(slice.blockIndex) { StringBuilder() }.append(slice.text)
+            }
+        }
+        return builders.mapValues { it.value.toString() }
+    }
+}

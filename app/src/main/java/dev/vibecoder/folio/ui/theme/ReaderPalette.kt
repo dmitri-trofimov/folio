@@ -1,0 +1,123 @@
+package dev.vibecoder.folio.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import dev.vibecoder.folio.core.domain.FolioCustomSwatches
+import dev.vibecoder.folio.core.domain.ReaderSettings
+import dev.vibecoder.folio.core.domain.ReaderThemePreset
+
+@Immutable
+data class ReaderPalette(
+    val preset: ReaderThemePreset,
+    val pageBackground: Color,
+    val bodyText: Color,
+    val runningHeader: Color,
+    val overlayChromeSurface: Color,
+    val overlayIconTint: Color,
+    val overlayPrimaryText: Color,
+    val activeTocRowFill: Color,
+    val divider: Color,
+    val stepperFill: Color,
+    val brandOrange: Color = Color(0xFFFF5500),
+    val linkAccent: Color = Color(0xFF3D3DC7),
+    val isDarkCanvas: Boolean,
+)
+
+object ReaderPalettes {
+    val Light = ReaderPalette(
+        preset = ReaderThemePreset.LIGHT,
+        pageBackground = Color(0xFFFFFFFF),
+        bodyText = Color(0xFF000000),
+        runningHeader = Color(0xFF9D9C9F),
+        overlayChromeSurface = Color(0xFFFFFFFF),
+        overlayIconTint = Color(0xFF626262),
+        overlayPrimaryText = Color(0xFF13192E),
+        activeTocRowFill = Color(0xFFF4F4FC),
+        divider = Color(0xFFDDDDDD),
+        stepperFill = Color(0xFFEEEEEE),
+        linkAccent = Color(0xFF262FAB),
+        isDarkCanvas = false,
+    )
+
+    val Sepia = ReaderPalette(
+        preset = ReaderThemePreset.SEPIA,
+        pageBackground = Color(0xFFF9F2E2),
+        bodyText = Color(0xFF000000),
+        runningHeader = Color(0xFF767579),
+        overlayChromeSurface = Color(0xFFF1ECD8),
+        overlayIconTint = Color(0xFF927F68),
+        overlayPrimaryText = Color(0xFF54381E),
+        activeTocRowFill = Color(0xFFE4DEC2),
+        divider = Color(0xFFE9DFCE),
+        stepperFill = Color(0xFFDED8C5),
+        linkAccent = Color(0xFF9E3D00),
+        isDarkCanvas = false,
+    )
+
+    val Grey = ReaderPalette(
+        preset = ReaderThemePreset.GREY,
+        pageBackground = Color(0xFF4A4A4C),
+        bodyText = Color(0xFFECECEC),
+        runningHeader = Color(0xFFB1B0B3),
+        overlayChromeSurface = Color(0xFF3B393F),
+        overlayIconTint = Color(0xFFECECEC),
+        overlayPrimaryText = Color(0xFFECECEC),
+        activeTocRowFill = Color(0xFF595959),
+        divider = Color(0xFF5A595B),
+        stepperFill = Color(0xFF525057),
+        linkAccent = Color(0xFFFF884C),
+        isDarkCanvas = true,
+    )
+
+    val Dark = ReaderPalette(
+        preset = ReaderThemePreset.DARK,
+        pageBackground = Color(0xFF000000),
+        bodyText = Color(0xFFC4C4C6),
+        runningHeader = Color(0xFF767579),
+        overlayChromeSurface = Color(0xFF1A1A1A),
+        overlayIconTint = Color(0xFF9D9C9F),
+        overlayPrimaryText = Color(0xFFE2E4EA),
+        activeTocRowFill = Color(0xFF242325),
+        divider = Color(0xFF242325),
+        stepperFill = Color(0xFF2C2C2E),
+        linkAccent = Color(0xFFFF884C),
+        isDarkCanvas = true,
+    )
+
+    @Composable
+    fun resolve(settings: ReaderSettings, isEink: Boolean = false): ReaderPalette {
+        if (isEink) {
+            return Light.copy(
+                brandOrange = Color(0xFF0B0B0B),
+                divider = Color(0xFF0B0B0B),
+                activeTocRowFill = Color(0xFFDEDEDE),
+            )
+        }
+        val sysDark = isSystemInDarkTheme()
+        return when (settings.theme) {
+            ReaderThemePreset.LIGHT -> Light
+            ReaderThemePreset.SEPIA -> Sepia
+            ReaderThemePreset.GREY -> Grey
+            ReaderThemePreset.DARK -> Dark
+            ReaderThemePreset.SYSTEM -> if (sysDark) Dark else Sepia
+            ReaderThemePreset.CUSTOM -> {
+                val bgHex = FolioCustomSwatches.backgrounds.getOrElse(settings.customBgIndex) { 0xFFF0EAD9L }
+                val fgHex = FolioCustomSwatches.fontColors.getOrElse(settings.customFontColorIndex) { 0xFF000000L }
+                val bgColor = Color(bgHex)
+                val fgColor = Color(fgHex)
+                val darkBg = bgColor.luminance() < 0.35f
+                val base = if (darkBg) Dark else Sepia
+                base.copy(
+                    preset = ReaderThemePreset.CUSTOM,
+                    pageBackground = bgColor,
+                    bodyText = fgColor,
+                    runningHeader = fgColor.copy(alpha = 0.56f),
+                    isDarkCanvas = darkBg,
+                )
+            }
+        }
+    }
+}

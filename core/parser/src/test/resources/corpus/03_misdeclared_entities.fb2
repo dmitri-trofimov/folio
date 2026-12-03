@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+  <description>
+    <title-info>
+      <genre>sf_history</genre>
+      <author>
+        <first-name>Дмитрий</first-name>
+        <last-name>Крылов</last-name>
+      </author>
+      <book-title>Архив R&D &amp; Co.</book-title>
+      <annotation>
+        <p>Проверка устойчивости парсера к неверно указанной кодировке и HTML-сущностям&nbsp;&mdash; &laquo;живой архив&raquo;.</p>
+      </annotation>
+      <lang>ru</lang>
+    </title-info>
+    <document-info>
+      <id>folio-fixture-03-misdeclared</id>
+    </document-info>
+  </description>
+  <body>
+    <section id="m1">
+      <title><p>Запись 1. Лаборатория R&D & Co.</p></title>
+      <p>В старых домашних коллекциях встречаются файлы, где в заголовке написано UTF-8, но байты сохранены в Windows-1251, а внутри текста попадаются символы AT&T, R&D&nbsp;&mdash; и кавычки &laquo;без объявления сущностей&raquo;&hellip;</p>
+    </section>
+  </body>
+</FictionBook>

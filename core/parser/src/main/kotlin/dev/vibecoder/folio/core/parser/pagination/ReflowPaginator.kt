@@ -1,0 +1,980 @@
+package dev.vibecoder.folio.core.parser.pagination
+
+import android.graphics.Typeface
+import android.graphics.text.LineBreaker
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import dev.vibecoder.folio.core.domain.BlockNode
+import dev.vibecoder.folio.core.domain.BookDocument
+import dev.vibecoder.folio.core.domain.BookLocator
+import dev.vibecoder.folio.core.domain.InlineSpan
+import dev.vibecoder.folio.core.domain.PageElementSlice
+import dev.vibecoder.folio.core.domain.PageSliceKind
+import dev.vibecoder.folio.core.domain.PaginatedBook
+import dev.vibecoder.folio.core.domain.PaginationConfig
+import dev.vibecoder.folio.core.domain.ReflowPage
+import dev.vibecoder.folio.core.domain.StyledText
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+data class MeasuredLine(
+    val startOffset: Int,
+    val endOffset: Int,
+    val heightPx: Int,
+)
+
+interface BlockLineMeasurer {
+    fun measureTextLines(
+        text: String,
+        widthPx: Int,
+        fontSizePx: Float,
+        lineSpacingMultiplier: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        lang: String,
+    ): List<MeasuredLine>
+}
+
+/**
+ * Pure Kotlin deterministic line-breaker used in JVM unit tests (and as fallback when native StaticLayout is stubbed).
+ * Guarantees exact half-open character partitions `[0, c1), [c1, c2), ..., [ck, text.length)`.
+ */
+object ProportionalLineMeasurer : BlockLineMeasurer {
+    override fun measureTextLines(
+        text: String,
+        widthPx: Int,
+        fontSizePx: Float,
+        lineSpacingMultiplier: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        lang: String,
+    ): List<MeasuredLine> {
+        val lineHeightPx = ceil(fontSizePx * lineSpacingMultiplier * 1.08f).roundToInt().coerceAtLeast(12)
+        if (text.isEmpty()) {
+            return listOf(MeasuredLine(0, 0, lineHeightPx))
+        }
+
+        val charWidthFactor = when {
+            monospace -> 0.61f
+            bold -> 0.59f
+            else -> 0.54f
+        }
+        val avgCharPx = (fontSizePx * charWidthFactor).coerceAtLeast(4f)
+        val safeWidthPx = widthPx.coerceAtLeast((fontSizePx * 4).roundToInt())
+
+        val lines = mutableListOf<MeasuredLine>()
+        var cursor = 0
+        var isFirstLineOfPara = true
+
+        while (cursor < text.length) {
+            val availPx = (safeWidthPx - if (isFirstLineOfPara) firstLineIndentPx else 0)
+                .coerceAtLeast((fontSizePx * 2).roundToInt())
+            val maxChars = (availPx / avgCharPx).toInt().coerceAtLeast(1)
+
+            val nlIdx = text.indexOf('\n', cursor)
+            if (nlIdx in cursor..(cursor + maxChars)) {
+                val nextEnd = (nlIdx + 1).coerceAtMost(text.length)
+                lines += MeasuredLine(cursor, nextEnd, lineHeightPx)
+                cursor = nextEnd
+                isFirstLineOfPara = true
+                continue
+            }
+
+            if (cursor + maxChars >= text.length) {
+                lines += MeasuredLine(cursor, text.length, lineHeightPx)
+                cursor = text.length
+                break
+            }
+
+            val windowEnd = cursor + maxChars
+            var breakAt = -1
+
+            for (idx in windowEnd downTo (cursor + 1)) {
+                val ch = text[idx - 1]
+                if (ch == ' ' || ch == '\t' || ch == '-') {
+                    breakAt = idx
+                    break
+                }
+            }
+
+            if (breakAt == -1 && hyphenation && !monospace) {
+                var wordStart = windowEnd
+                while (wordStart > cursor && text[wordStart - 1].isLetter()) wordStart--
+                var wordEnd = windowEnd
+                while (wordEnd < text.length && text[wordEnd].isLetter()) wordEnd++
+                if (wordEnd - wordStart >= 5) {
+                    val word = text.substring(wordStart, wordEnd)
+                    val breaks = Hyphenator.findBreakOffsets(word, lang)
+                    val bestSyllable = breaks.lastOrNull { wordStart + it <= windowEnd && wordStart + it > cursor }
+                    if (bestSyllable != null) {
+                        breakAt = wordStart + bestSyllable
+                    }
+                }
+            }
+
+            if (breakAt <= cursor) {
+                breakAt = windowEnd.coerceAtMost(text.length)
+            }
+
+            while (breakAt < text.length && text[breakAt] == ' ') {
+                breakAt++
+            }
+
+            lines += MeasuredLine(cursor, breakAt, lineHeightPx)
+            cursor = breakAt
+            isFirstLineOfPara = false
+        }
+
+        return lines
+    }
+}
+
+/**
+ * Hardware-backed Android StaticLayout line measurer that delegates to ProportionalLineMeasurer
+ * automatically when running inside uninstrumented JVM unit tests.
+ */
+class SmartAndroidLineMeasurer(
+    private val typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
+    private val fontFamily: String = "PT Serif",
+) : BlockLineMeasurer {
+
+    private data class PaintKey(
+        val fontSizeBits: Int,
+        val bold: Boolean,
+        val italic: Boolean,
+        val monospace: Boolean,
+        val lang: String,
+    )
+
+    private val paintCache = HashMap<PaintKey, TextPaint>(16)
+    private var androidLayoutAvailable: Boolean? = null
+
+    private fun obtainPaint(
+        fontSizePx: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        lang: String,
+    ): TextPaint {
+        val normLang = lang.ifBlank { "en" }
+        val key = PaintKey(fontSizePx.toBits(), bold, italic, monospace, normLang)
+        paintCache[key]?.let { return it }
+
+        val style = when {
+            bold && italic -> Typeface.BOLD_ITALIC
+            bold -> Typeface.BOLD
+            italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
+        val created = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSizePx
+            textLocale = Locale.forLanguageTag(normLang)
+            typeface = if (monospace) {
+                Typeface.create(Typeface.MONOSPACE, style)
+            } else {
+                typefaceResolver?.invoke(fontFamily, bold, italic)
+                    ?: Typeface.create(
+                        if (
+                            fontFamily.contains("Sans", ignoreCase = true) ||
+                            fontFamily.equals("Roboto", ignoreCase = true) ||
+                            fontFamily.equals("FiraGO", ignoreCase = true) ||
+                            fontFamily.contains("Atkinson", ignoreCase = true)
+                        ) {
+                            Typeface.SANS_SERIF
+                        } else {
+                            Typeface.SERIF
+                        },
+                        style,
+                    )
+            }
+        }
+        paintCache[key] = created
+        return created
+    }
+
+    override fun measureTextLines(
+        text: String,
+        widthPx: Int,
+        fontSizePx: Float,
+        lineSpacingMultiplier: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        lang: String,
+    ): List<MeasuredLine> {
+        if (text.isEmpty()) {
+            val h = ceil(fontSizePx * lineSpacingMultiplier).roundToInt().coerceAtLeast(12)
+            return listOf(MeasuredLine(0, 0, h))
+        }
+        if (androidLayoutAvailable == false) {
+            return ProportionalLineMeasurer.measureTextLines(
+                text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang,
+            )
+        }
+        return try {
+            val paint = obtainPaint(fontSizePx, bold, italic, monospace, lang)
+            val avail = androidLayoutAvailable ?: (paint.measureText("M") > 0f).also { androidLayoutAvailable = it }
+            if (!avail) {
+                return ProportionalLineMeasurer.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang,
+                )
+            }
+
+            val safeWidth = widthPx.coerceAtLeast(64)
+            val spannable = if (firstLineIndentPx > 0) {
+                android.text.SpannableString(text).apply {
+                    setSpan(
+                        android.text.style.LeadingMarginSpan.Standard(firstLineIndentPx, 0),
+                        0,
+                        length,
+                        android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE,
+                    )
+                }
+            } else {
+                text
+            }
+
+            val alignment = if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL
+            val layout = StaticLayout.Builder.obtain(spannable, 0, spannable.length, paint, safeWidth)
+                .setAlignment(alignment)
+                .setLineSpacing(0f, lineSpacingMultiplier)
+                .setIncludePad(false)
+                .setBreakStrategy(
+                    if (monospace || centered) LineBreaker.BREAK_STRATEGY_SIMPLE else LineBreaker.BREAK_STRATEGY_HIGH_QUALITY,
+                )
+                .setHyphenationFrequency(
+                    if (hyphenation && !monospace && !centered) {
+                        Layout.HYPHENATION_FREQUENCY_FULL
+                    } else {
+                        Layout.HYPHENATION_FREQUENCY_NONE
+                    },
+                )
+                .setJustificationMode(
+                    if (justified && !centered && !monospace) {
+                        LineBreaker.JUSTIFICATION_MODE_INTER_WORD
+                    } else {
+                        LineBreaker.JUSTIFICATION_MODE_NONE
+                    },
+                )
+                .build()
+
+            val count = layout.lineCount
+            if (count <= 0) {
+                return ProportionalLineMeasurer.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang,
+                )
+            }
+
+            // Compose Text uses fixed lineHeight = fontSizePx * lineSpacingMultiplier; take max with StaticLayout line height
+            // so we NEVER underestimate rendered Compose height!
+            val minComposeLineH = ceil(fontSizePx * lineSpacingMultiplier).roundToInt()
+            val measured = ArrayList<MeasuredLine>(count)
+            for (line in 0 until count) {
+                val start = layout.getLineStart(line)
+                val end = if (line == count - 1) text.length else layout.getLineStart(line + 1)
+                val staticH = (layout.getLineBottom(line) - layout.getLineTop(line)).coerceAtLeast(1)
+                val h = maxOf(staticH, minComposeLineH)
+                if (end > start) {
+                    measured += MeasuredLine(start, end, h)
+                }
+            }
+            if (measured.isEmpty()) {
+                ProportionalLineMeasurer.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang,
+                )
+            } else {
+                measured
+            }
+        } catch (_: Throwable) {
+            ProportionalLineMeasurer.measureTextLines(
+                text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang,
+            )
+        }
+    }
+}
+
+class ReflowPaginator(
+    private val measurerFactory: (PaginationConfig) -> BlockLineMeasurer = { cfg ->
+        SmartAndroidLineMeasurer(fontFamily = cfg.fontFamily)
+    },
+) {
+
+    fun paginate(document: BookDocument, config: PaginationConfig): PaginatedBook {
+        val blocks = document.primaryBody.blocks
+        val density = config.density.coerceAtLeast(1f)
+        val fontScale = config.fontScale.coerceAtLeast(0.75f)
+        val spToPx = density * fontScale
+
+        val sideMarginPx = (config.sideMarginDp * density).roundToInt()
+        val baseFontPx = config.fontSizeSp * spToPx
+        val bottomSafetyPx = maxOf(
+            (baseFontPx * config.lineSpacingMultiplier * 1.15f).roundToInt(),
+            (24f * density).roundToInt(),
+        )
+        val gutterPx = (32f * density).roundToInt()
+
+        val columnCount = if (config.twoColumns) 2 else 1
+        val totalContentWidth = (config.viewportWidthPx - sideMarginPx * 2).coerceAtLeast(120)
+        val columnWidthPx = if (columnCount == 2) {
+            ((totalContentWidth - gutterPx) / 2).coerceAtLeast(100)
+        } else {
+            totalContentWidth
+        }
+        // viewportHeightPx passed from ReaderScreen is the inner body viewport height; keep 1+ line safety buffer at bottom
+        val columnHeightPx = (config.viewportHeightPx - bottomSafetyPx).coerceAtLeast(120)
+
+        val proseGapPx = (baseFontPx * 0.28f).roundToInt().coerceAtLeast(4)
+        val codeGapPx = (baseFontPx * 0.08f).roundToInt().coerceAtLeast(2)
+        val firstLineIndentPx = (baseFontPx * 1.25f).roundToInt()
+        val bulletFirstLineIndentPx = (baseFontPx * 0.65f).roundToInt()
+        val citeSideInsetPx = (18f * density).roundToInt()
+        val epigraphLeftInsetPx = (28f * density).roundToInt()
+        val epigraphAuthorLeftInsetPx = (48f * density).roundToInt()
+        val codeLeftInsetPx = (8f * density).roundToInt()
+
+        val measurer = measurerFactory(config)
+        val rawPages = mutableListOf<MutableList<PageElementSlice>>()
+        var currentSlices = mutableListOf<PageElementSlice>()
+        var currentCol = 0
+        var yCursor = 0
+
+        fun advanceFullPage() {
+            if (currentSlices.isNotEmpty()) {
+                rawPages += currentSlices
+                currentSlices = mutableListOf()
+            }
+            currentCol = 0
+            yCursor = 0
+        }
+
+        fun advanceColumnOrPage() {
+            if (currentCol + 1 < columnCount) {
+                currentCol += 1
+                yCursor = 0
+            } else {
+                advanceFullPage()
+            }
+        }
+
+        for (blockIdx in blocks.indices) {
+            val block = blocks[blockIdx]
+            when (block) {
+                is BlockNode.EmptyLineBlock -> {
+                    val emptyH = (baseFontPx * 0.60f).roundToInt().coerceAtLeast(6)
+                    if (yCursor > 0 && yCursor + emptyH > columnHeightPx) {
+                        advanceColumnOrPage()
+                    }
+                    // Even if empty line starts at top of page, record zero-height slice to keep lossless block map
+                    val actualH = if (yCursor == 0) 0 else emptyH
+                    currentSlices += PageElementSlice(
+                        bodyIndex = 0,
+                        blockIndex = blockIdx,
+                        startOffset = 0,
+                        endOffset = 0,
+                        text = "",
+                        kind = PageSliceKind.EMPTY_LINE,
+                        columnIndex = currentCol,
+                        yTopPx = yCursor,
+                        heightPx = actualH,
+                    )
+                    yCursor += actualH
+                }
+
+                is BlockNode.ImageBlock -> {
+                    val captionText = block.plainText
+                    val imgH = (columnHeightPx * 0.44f).roundToInt().coerceIn(80, columnHeightPx)
+                    if (yCursor > 0 && yCursor + imgH > columnHeightPx) {
+                        advanceColumnOrPage()
+                    }
+                    currentSlices += PageElementSlice(
+                        bodyIndex = 0,
+                        blockIndex = blockIdx,
+                        startOffset = 0,
+                        endOffset = captionText.length,
+                        text = captionText,
+                        kind = PageSliceKind.IMAGE,
+                        columnIndex = currentCol,
+                        yTopPx = yCursor,
+                        heightPx = imgH,
+                        bottomGapPx = proseGapPx,
+                        imageId = block.imageId,
+                        imageCaption = block.caption,
+                    )
+                    yCursor += imgH + proseGapPx
+                }
+
+                is BlockNode.TableBlock -> {
+                    val fullText = block.plainText
+                    val rowHeight = ceil(baseFontPx * 1.55f).roundToInt()
+                    val totalTableH = (block.rows.size * rowHeight + proseGapPx * 2).coerceAtMost(columnHeightPx)
+                    if (yCursor > 0 && yCursor + totalTableH > columnHeightPx) {
+                        advanceColumnOrPage()
+                    }
+                    currentSlices += PageElementSlice(
+                        bodyIndex = 0,
+                        blockIndex = blockIdx,
+                        startOffset = 0,
+                        endOffset = fullText.length,
+                        text = fullText,
+                        kind = PageSliceKind.TABLE,
+                        columnIndex = currentCol,
+                        yTopPx = yCursor,
+                        heightPx = totalTableH,
+                        bottomGapPx = proseGapPx,
+                        tableRows = block.rows,
+                    )
+                    yCursor += totalTableH + proseGapPx
+                }
+
+                is BlockNode.EpigraphBlock -> {
+                    val bodyStyled = flattenStyledParagraphs(block.paragraphs, author = null)
+                    val authorStyled = block.author?.takeIf { it.text.isNotEmpty() }
+
+                    if (bodyStyled.text.isNotEmpty()) {
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = 0,
+                            fullStyled = bodyStyled,
+                            kind = PageSliceKind.EPIGRAPH,
+                            widthPx = (columnWidthPx - epigraphLeftInsetPx).coerceAtLeast(80),
+                            fontSizePx = baseFontPx * 0.96f,
+                            bold = false,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = config.justified,
+                            hyphenation = config.hyphenation,
+                            firstLineIndentPx = bulletFirstLineIndentPx,
+                            topGapFirstSlicePx = if (yCursor > 0) (baseFontPx * 0.25f).roundToInt() else 0,
+                            bottomGapLastSlicePx = if (authorStyled != null) (baseFontPx * 0.20f).roundToInt() else (baseFontPx * 0.65f).roundToInt(),
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = { currentSlices += it },
+                        )
+                    }
+
+                    if (authorStyled != null) {
+                        val hasLeadingNewline = bodyStyled.text.isNotEmpty()
+                        val authorRaw = if (hasLeadingNewline) {
+                            val shifted = authorStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                            StyledText("\n" + authorStyled.text, shifted)
+                        } else {
+                            authorStyled
+                        }
+                        val baseOff = if (hasLeadingNewline) bodyStyled.text.length else 0
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = baseOff,
+                            fullStyled = authorRaw,
+                            kind = PageSliceKind.EPIGRAPH_AUTHOR,
+                            widthPx = (columnWidthPx - epigraphAuthorLeftInsetPx).coerceAtLeast(80),
+                            fontSizePx = baseFontPx * 0.94f,
+                            bold = false,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = false,
+                            hyphenation = config.hyphenation,
+                            firstLineIndentPx = 0,
+                            topGapFirstSlicePx = 0,
+                            bottomGapLastSlicePx = (baseFontPx * 0.70f).roundToInt(),
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = { currentSlices += it },
+                        )
+                    }
+                }
+
+                else -> {
+                    if (block is BlockNode.SectionTitleBlock && block.pageBreakBefore && currentSlices.isNotEmpty()) {
+                        advanceFullPage()
+                    }
+
+                    val spec = describeTextualBlock(
+                        block = block,
+                        baseFontPx = baseFontPx,
+                        firstLineIndentPx = firstLineIndentPx,
+                        bulletIndentPx = bulletFirstLineIndentPx,
+                        citeSideInsetPx = citeSideInsetPx,
+                        codeLeftInsetPx = codeLeftInsetPx,
+                        proseGapPx = proseGapPx,
+                        codeGapPx = codeGapPx,
+                        columnHeightPx = columnHeightPx,
+                        atTopOfPage = yCursor == 0,
+                    )
+
+                    // Blank NBSP-only code spacer line: preserve exact text while rendering compact spacer height
+                    if (spec.kind == PageSliceKind.CODE_LINE && spec.styledText.text.all { it == '\u00A0' || it == ' ' }) {
+                        val blankCodeH = (baseFontPx * 0.55f).roundToInt().coerceAtLeast(8)
+                        if (yCursor > 0 && yCursor + blankCodeH > columnHeightPx) {
+                            advanceColumnOrPage()
+                        }
+                        currentSlices += PageElementSlice(
+                            bodyIndex = 0,
+                            blockIndex = blockIdx,
+                            startOffset = 0,
+                            endOffset = spec.styledText.text.length,
+                            text = spec.styledText.text,
+                            spans = spec.styledText.spans,
+                            kind = PageSliceKind.CODE_LINE,
+                            columnIndex = currentCol,
+                            yTopPx = yCursor,
+                            heightPx = blankCodeH,
+                        )
+                        yCursor += blankCodeH
+                    } else {
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = 0,
+                            fullStyled = spec.styledText,
+                            kind = spec.kind,
+                            widthPx = (columnWidthPx - spec.extraHorizontalInsetPx).coerceAtLeast(80),
+                            fontSizePx = spec.fontSizePx,
+                            bold = spec.bold,
+                            italic = spec.italic,
+                            monospace = spec.monospace,
+                            centered = spec.centered,
+                            justified = config.justified && spec.allowJustify,
+                            hyphenation = config.hyphenation && spec.allowHyphenation,
+                            firstLineIndentPx = spec.firstLineIndentPx,
+                            topGapFirstSlicePx = spec.topGapPx,
+                            bottomGapLastSlicePx = spec.bottomGapPx,
+                            depth = spec.depth,
+                            isBulletItem = spec.isBulletItem,
+                            inCite = spec.inCite,
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = { currentSlices += it },
+                        )
+                    }
+
+                    if (block is BlockNode.SectionTitleBlock && block.pageBreakAfter) {
+                        advanceFullPage()
+                    }
+                }
+            }
+        }
+
+        if (currentSlices.isNotEmpty() || rawPages.isEmpty()) {
+            rawPages += currentSlices
+        }
+
+        val prelimPages = rawPages.mapIndexed { pageIdx, slices ->
+            val firstSlice = slices.firstOrNull()
+            val lastSlice = slices.lastOrNull()
+            val startLoc = if (firstSlice != null) {
+                BookLocator(firstSlice.bodyIndex, firstSlice.blockIndex, firstSlice.startOffset)
+            } else {
+                BookLocator(0, 0, 0)
+            }
+            val endLoc = if (lastSlice != null) {
+                BookLocator(lastSlice.bodyIndex, lastSlice.blockIndex, (lastSlice.endOffset - 1).coerceAtLeast(lastSlice.startOffset))
+            } else {
+                startLoc
+            }
+            ReflowPage(
+                pageIndex = pageIdx,
+                slices = slices,
+                startLocator = startLoc,
+                endLocator = endLoc,
+            )
+        }
+
+        val tempBook = PaginatedBook(config = config, pages = prelimPages)
+        val tocPageMap = linkedMapOf<Int, Int>()
+        document.toc.forEachIndexed { tocIdx, entry ->
+            tocPageMap[tocIdx] = tempBook.pageForLocator(entry.locator)
+        }
+
+        val sortedTocStarts = document.toc.mapIndexed { idx, entry ->
+            (tocPageMap[idx] ?: 0) to entry.title
+        }.sortedBy { it.first }
+
+        val enrichedPages = prelimPages.map { page ->
+            var activeChapter: String? = null
+            var nextChapterPage = prelimPages.size
+            for (i in sortedTocStarts.indices) {
+                val (startP, title) = sortedTocStarts[i]
+                if (startP <= page.pageIndex) {
+                    activeChapter = title
+                    nextChapterPage = if (i + 1 < sortedTocStarts.size) {
+                        sortedTocStarts[i + 1].first.coerceAtLeast(page.pageIndex + 1)
+                    } else {
+                        prelimPages.size
+                    }
+                } else if (activeChapter == null) {
+                    // Before first TOC entry (e.g. dedicated title page)
+                    nextChapterPage = startP.coerceAtLeast(page.pageIndex + 1)
+                    break
+                }
+            }
+            val pagesLeft = (nextChapterPage - page.pageIndex).coerceAtLeast(1)
+            page.copy(
+                chapterTitle = activeChapter ?: document.metadata.title,
+                pagesLeftInChapter = pagesLeft,
+            )
+        }
+
+        val oneBasedTocPages = tocPageMap.mapValues { (it.value + 1).coerceAtLeast(1) }
+
+        return PaginatedBook(
+            config = config,
+            pages = enrichedPages,
+            tocPageNumbers = oneBasedTocPages,
+        )
+    }
+
+    private fun emitStyledSlices(
+        blockIdx: Int,
+        baseOffsetInBlock: Int,
+        fullStyled: StyledText,
+        kind: PageSliceKind,
+        widthPx: Int,
+        fontSizePx: Float,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        topGapFirstSlicePx: Int,
+        bottomGapLastSlicePx: Int,
+        depth: Int = 0,
+        isBulletItem: Boolean = false,
+        inCite: Boolean = false,
+        config: PaginationConfig,
+        measurer: BlockLineMeasurer,
+        columnHeightPx: Int,
+        getCursor: () -> Pair<Int, Int>,
+        setCursor: (Int) -> Unit,
+        advance: () -> Unit,
+        appendSlice: (PageElementSlice) -> Unit,
+    ) {
+        val measureTarget = if (kind == PageSliceKind.EPIGRAPH_AUTHOR && fullStyled.text.startsWith('\n')) {
+            fullStyled.text.substring(1)
+        } else {
+            fullStyled.text
+        }
+        val leadingShift = fullStyled.text.length - measureTarget.length
+
+        val rawLines = measurer.measureTextLines(
+            text = measureTarget,
+            widthPx = widthPx,
+            fontSizePx = fontSizePx,
+            lineSpacingMultiplier = config.lineSpacingMultiplier,
+            bold = bold,
+            italic = italic,
+            monospace = monospace,
+            centered = centered,
+            justified = justified,
+            hyphenation = hyphenation,
+            firstLineIndentPx = firstLineIndentPx,
+            lang = config.lang,
+        )
+
+        val lines = if (leadingShift > 0 && rawLines.isNotEmpty()) {
+            rawLines.mapIndexed { idx, ln ->
+                MeasuredLine(
+                    startOffset = if (idx == 0) 0 else ln.startOffset + leadingShift,
+                    endOffset = ln.endOffset + leadingShift,
+                    heightPx = ln.heightPx,
+                )
+            }
+        } else {
+            rawLines
+        }
+
+        var lineIdx = 0
+        while (lineIdx < lines.size) {
+            var (col, yCur) = getCursor()
+            val effectiveTopGap = if (lineIdx == 0 && yCur > 0) topGapFirstSlicePx else if (lineIdx == 0 && kind == PageSliceKind.SECTION_TITLE && topGapFirstSlicePx > 0) topGapFirstSlicePx else 0
+            val firstLine = lines[lineIdx]
+
+            if (yCur > 0 && yCur + effectiveTopGap + firstLine.heightPx > columnHeightPx) {
+                advance()
+                val nextCur = getCursor()
+                col = nextCur.first
+                yCur = nextCur.second
+            }
+
+            val topGapOnThisPage = if (lineIdx == 0 && (yCur > 0 || (kind == PageSliceKind.SECTION_TITLE && topGapFirstSlicePx > 0))) {
+                topGapFirstSlicePx
+            } else {
+                0
+            }
+
+            val sliceStartLine = lineIdx
+            var sliceHeight = 0
+            while (lineIdx < lines.size) {
+                val ln = lines[lineIdx]
+                if (sliceHeight > 0 && yCur + topGapOnThisPage + sliceHeight + ln.heightPx > columnHeightPx) {
+                    break
+                }
+                sliceHeight += ln.heightPx
+                lineIdx++
+                if (yCur + topGapOnThisPage + sliceHeight >= columnHeightPx) break
+            }
+
+            val isLastSliceOfBlock = lineIdx >= lines.size
+            val bottomGap = if (isLastSliceOfBlock) bottomGapLastSlicePx else 0
+
+            val localStart = lines[sliceStartLine].startOffset
+            val localEnd = lines[lineIdx - 1].endOffset
+            val subStyled = fullStyled.slice(localStart, localEnd)
+
+            appendSlice(
+                PageElementSlice(
+                    bodyIndex = 0,
+                    blockIndex = blockIdx,
+                    startOffset = baseOffsetInBlock + localStart,
+                    endOffset = baseOffsetInBlock + localEnd,
+                    text = subStyled.text,
+                    spans = subStyled.spans,
+                    kind = kind,
+                    depth = depth,
+                    indentFirstLine = firstLineIndentPx > 0 && sliceStartLine == 0,
+                    isBulletItem = isBulletItem,
+                    inCite = inCite,
+                    isContinuation = sliceStartLine > 0,
+                    columnIndex = col,
+                    yTopPx = yCur + topGapOnThisPage,
+                    heightPx = sliceHeight,
+                    topGapPx = topGapOnThisPage,
+                    bottomGapPx = bottomGap,
+                ),
+            )
+
+            setCursor(yCur + topGapOnThisPage + sliceHeight + bottomGap)
+            if (!isLastSliceOfBlock) {
+                advance()
+            }
+        }
+    }
+
+    private data class TextBlockSpec(
+        val styledText: StyledText,
+        val kind: PageSliceKind,
+        val fontSizePx: Float,
+        val bold: Boolean,
+        val italic: Boolean,
+        val monospace: Boolean = false,
+        val centered: Boolean = false,
+        val firstLineIndentPx: Int = 0,
+        val allowJustify: Boolean = false,
+        val allowHyphenation: Boolean = false,
+        val extraHorizontalInsetPx: Int = 0,
+        val topGapPx: Int = 0,
+        val bottomGapPx: Int = 0,
+        val depth: Int = 0,
+        val isBulletItem: Boolean = false,
+        val inCite: Boolean = false,
+    )
+
+    private fun describeTextualBlock(
+        block: BlockNode,
+        baseFontPx: Float,
+        firstLineIndentPx: Int,
+        bulletIndentPx: Int,
+        citeSideInsetPx: Int,
+        codeLeftInsetPx: Int,
+        proseGapPx: Int,
+        codeGapPx: Int,
+        columnHeightPx: Int,
+        atTopOfPage: Boolean,
+    ): TextBlockSpec = when (block) {
+        is BlockNode.SectionTitleBlock -> {
+            val isBookCoverTitle = block.sectionId == "__book_title__"
+            TextBlockSpec(
+                styledText = block.content,
+                kind = PageSliceKind.SECTION_TITLE,
+                fontSizePx = baseFontPx * when {
+                    isBookCoverTitle -> 1.18f
+                    block.depth == 0 -> 1.08f
+                    else -> 1.04f
+                },
+                bold = true,
+                italic = false,
+                centered = true,
+                firstLineIndentPx = 0,
+                allowJustify = false,
+                allowHyphenation = false,
+                topGapPx = when {
+                    isBookCoverTitle -> (columnHeightPx * 0.04f).roundToInt()
+                    !atTopOfPage -> (baseFontPx * 0.75f).roundToInt()
+                    else -> (baseFontPx * 0.25f).roundToInt()
+                },
+                bottomGapPx = (baseFontPx * 0.65f).roundToInt(),
+                depth = block.depth,
+            )
+        }
+
+        is BlockNode.SubtitleBlock -> TextBlockSpec(
+            styledText = block.content,
+            kind = PageSliceKind.SUBTITLE,
+            fontSizePx = baseFontPx * 1.02f,
+            bold = true,
+            italic = false,
+            centered = true,
+            firstLineIndentPx = 0,
+            allowJustify = false,
+            allowHyphenation = false,
+            extraHorizontalInsetPx = if (block.inCite) citeSideInsetPx * 2 else 0,
+            topGapPx = (baseFontPx * 0.55f).roundToInt(),
+            bottomGapPx = (baseFontPx * 0.45f).roundToInt(),
+            inCite = block.inCite,
+        )
+
+        is BlockNode.ParagraphBlock -> {
+            if (block.isCodeBlockLine) {
+                TextBlockSpec(
+                    styledText = block.content,
+                    kind = PageSliceKind.CODE_LINE,
+                    fontSizePx = baseFontPx * 0.88f,
+                    bold = false,
+                    italic = false,
+                    monospace = true,
+                    centered = false,
+                    firstLineIndentPx = 0,
+                    allowJustify = false,
+                    allowHyphenation = false,
+                    extraHorizontalInsetPx = codeLeftInsetPx,
+                    topGapPx = 0,
+                    bottomGapPx = codeGapPx,
+                )
+            } else {
+                TextBlockSpec(
+                    styledText = block.content,
+                    kind = PageSliceKind.PARAGRAPH,
+                    fontSizePx = baseFontPx,
+                    bold = false,
+                    italic = false,
+                    centered = false,
+                    firstLineIndentPx = when {
+                        !block.indentFirstLine -> 0
+                        block.isBulletItem -> bulletIndentPx
+                        else -> firstLineIndentPx
+                    },
+                    allowJustify = true,
+                    allowHyphenation = true,
+                    topGapPx = 0,
+                    bottomGapPx = proseGapPx,
+                    isBulletItem = block.isBulletItem,
+                )
+            }
+        }
+
+        is BlockNode.PoemBlock -> TextBlockSpec(
+            styledText = StyledText(block.plainText),
+            kind = PageSliceKind.POEM,
+            fontSizePx = baseFontPx * 0.96f,
+            bold = false,
+            italic = true,
+            centered = false,
+            firstLineIndentPx = 0,
+            allowJustify = false,
+            allowHyphenation = false,
+            extraHorizontalInsetPx = (firstLineIndentPx * 1.4f).roundToInt(),
+            topGapPx = (baseFontPx * 0.35f).roundToInt(),
+            bottomGapPx = (baseFontPx * 0.45f).roundToInt(),
+        )
+
+        is BlockNode.QuoteBlock -> TextBlockSpec(
+            styledText = flattenStyledParagraphs(block.paragraphs, block.author),
+            kind = PageSliceKind.QUOTE,
+            fontSizePx = baseFontPx,
+            bold = false,
+            italic = false,
+            centered = false,
+            firstLineIndentPx = bulletIndentPx,
+            allowJustify = true,
+            allowHyphenation = true,
+            extraHorizontalInsetPx = citeSideInsetPx * 2,
+            topGapPx = (baseFontPx * 0.20f).roundToInt(),
+            bottomGapPx = (baseFontPx * 0.55f).roundToInt(),
+            inCite = true,
+        )
+
+        is BlockNode.ListBlock -> TextBlockSpec(
+            styledText = flattenListItems(block.ordered, block.items),
+            kind = PageSliceKind.LIST,
+            fontSizePx = baseFontPx,
+            bold = false,
+            italic = false,
+            centered = false,
+            firstLineIndentPx = 0,
+            allowJustify = true,
+            allowHyphenation = true,
+            extraHorizontalInsetPx = bulletIndentPx,
+            topGapPx = (baseFontPx * 0.15f).roundToInt(),
+            bottomGapPx = proseGapPx,
+        )
+
+        else -> TextBlockSpec(
+            styledText = StyledText(block.plainText),
+            kind = PageSliceKind.PARAGRAPH,
+            fontSizePx = baseFontPx,
+            bold = false,
+            italic = false,
+            bottomGapPx = proseGapPx,
+        )
+    }
+
+    private fun flattenStyledParagraphs(paras: List<StyledText>, author: StyledText?): StyledText {
+        val all = buildList {
+            paras.forEach { if (it.text.isNotEmpty()) add(it) }
+            author?.takeIf { it.text.isNotEmpty() }?.let { add(it) }
+        }
+        val sb = StringBuilder()
+        val spans = mutableListOf<InlineSpan>()
+        all.forEachIndexed { index, item ->
+            if (index > 0) sb.append('\n')
+            val offset = sb.length
+            sb.append(item.text)
+            item.spans.forEach { spans += it.copy(start = it.start + offset, end = it.end + offset) }
+        }
+        return StyledText(sb.toString(), spans)
+    }
+
+    private fun flattenListItems(ordered: Boolean, items: List<StyledText>): StyledText {
+        val sb = StringBuilder()
+        val spans = mutableListOf<InlineSpan>()
+        items.forEachIndexed { index, item ->
+            if (index > 0) sb.append('\n')
+            val prefix = if (ordered) "${index + 1}. " else "• "
+            sb.append(prefix)
+            val offset = sb.length
+            sb.append(item.text)
+            item.spans.forEach { spans += it.copy(start = it.start + offset, end = it.end + offset) }
+        }
+        return StyledText(sb.toString(), spans)
+    }
+}

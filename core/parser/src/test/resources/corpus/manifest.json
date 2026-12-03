@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "filename": "01_clean_utf8_rich.fb2",
+      "sha256": "cb248b5998330724483ace0f1dff00ce592c35c01a0d44f0e42d07061cffaf6d",
+      "sizeBytes": 7781,
+      "valid": true,
+      "format": "FB2",
+      "title": "Architects of Silent Paper",
+      "authors": [
+        "Elena Viktorovna Morozova",
+        "Marcus Vance"
+      ],
+      "seriesName": "The Folio Chronicles",
+      "seriesNumber": 1,
+      "lang": "en",
+      "hasCover": true,
+      "tocCount": 3,
+      "footnoteCount": 2,
+      "canarySubstrings": [
+        "Paper remembers even when the network forgets.",
+        "electroencephalographic instrumentation",
+        "Where sepia light and ink are bound.",
+        "#F9F2E2"
+      ]
+    },
+    {
+      "filename": "02_win1251_cyrillic.fb2",
+      "sha256": "b66f2f4f3b0934ef70db380248663df28f918743f7b370106d7c28355db0595d",
+      "sizeBytes": 4757,
+      "valid": true,
+      "format": "FB2",
+      "title": "Тишина бумажного переплета",
+      "authors": [
+        "Алексей Николаевич Соколов"
+      ],
+      "seriesName": "Библиотека Фолио",
+      "seriesNumber": 1,
+      "lang": "ru",
+      "hasCover": true,
+      "tocCount": 2,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "рентгеноэлектрокардиографический",
+        "«Настоящая читалка обязана безупречно расставлять русские переносы",
+        "Мягкий оттенок сепии"
+      ]
+    },
+    {
+      "filename": "03_misdeclared_entities.fb2",
+      "sha256": "c44b9930b98b527f7bf48352612e882a28e561be9d1066a1689e0a5781a25045",
+      "sizeBytes": 1017,
+      "valid": true,
+      "format": "FB2",
+      "title": "Архив R&D & Co.",
+      "authors": [
+        "Дмитрий Крылов"
+      ],
+      "seriesName": null,
+      "seriesNumber": null,
+      "lang": "ru",
+      "hasCover": false,
+      "tocCount": 1,
+      "footnoteCount": 0,
+      "canarySubstrings": [
+        "Лаборатория R&D & Co.",
+        "символы AT&T, R&D",
+        "«без объявления сущностей»…"
+      ]
+    },
+    {
+      "filename": "04_multidot.author.title.fb2.zip",
+      "sha256": "df992313995c5fe6768bd13b25777b4cef3d825add695f101224880d1df2cda5",
+      "sizeBytes": 3085,
+      "valid": true,
+      "format": "FB2",
+      "title": "Тишина бумажного переплета",
+      "authors": [
+        "Алексей Николаевич Соколов"
+      ],
+      "seriesName": "Библиотека Фолио",
+      "seriesNumber": 1,
+      "lang": "ru",
+      "hasCover": true,
+      "tocCount": 2,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "рентгеноэлектрокардиографический"
+      ]
+    },
+    {
+      "filename": "05_coverless_archive.fbz",
+      "sha256": "2d1afad62d9e95381e8a31799aef5032c4b10a418e34d90e7ca8e77890a4d08e",
+      "sizeBytes": 485,
+      "valid": true,
+      "format": "FB2",
+      "title": "Notes Without a Jacket",
+      "authors": [
+        "Nora Kask"
+      ],
+      "seriesName": null,
+      "seriesNumber": null,
+      "lang": "en",
+      "hasCover": false,
+      "tocCount": 1,
+      "footnoteCount": 0,
+      "canarySubstrings": [
+        "typographic placeholder cover in Folio"
+      ]
+    },
+    {
+      "filename": "06_standard_opc.fb3",
+      "sha256": "1993e8a032edbc29ac67ba5bbb1c8930ab9cccd3dbdec523aba16e6a9d7c46db",
+      "sizeBytes": 4758,
+      "valid": true,
+      "format": "FB3",
+      "title": "The Open Packaging Handbook",
+      "authors": [
+        "Clara Lindqvist"
+      ],
+      "seriesName": "The Folio Chronicles",
+      "seriesNumber": 2,
+      "lang": "en",
+      "hasCover": true,
+      "tocCount": 2,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "Clean relationships make resilient books.",
+        "Zero Base64 decoding overhead",
+        "two-column landscape layouts"
+      ]
+    },
+    {
+      "filename": "07_relative_rels_ru.fb3",
+      "sha256": "893781c9efc4bb396ecbcdbd4c1e2448e2e8fbdae9d8da04d8de4fed92bd538e",
+      "sizeBytes": 3837,
+      "valid": true,
+      "format": "FB3",
+      "title": "Геометрия страницы",
+      "authors": [
+        "Ирина Белова"
+      ],
+      "seriesName": "Библиотека Фолио",
+      "seriesNumber": 2,
+      "lang": "ru",
+      "hasCover": true,
+      "tocCount": 1,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "нормализовать пути со слешем в начале"
+      ]
+    },
+    {
+      "filename": "08_corrupt_truncated.fb2",
+      "sha256": "be7db0f06564cb489a0c3463f7786dae2a1635c6194be81901319665c1afcc20",
+      "sizeBytes": 94,
+      "valid": false,
+      "format": "FB2",
+      "expectedError": "CorruptOrIncompleteBook"
+    }
+  ]
+}

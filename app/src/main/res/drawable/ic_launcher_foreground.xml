@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle hardcover outer board -->
+    <path
+        android:fillColor="#262FAB"
+        android:pathData="M26,35 C26,32.8 27.8,31 30,31 L51,31 C52.7,31 54,32.3 54,34 C54,32.3 55.3,31 57,31 L78,31 C80.2,31 82,32.8 82,35 L82,73 C82,75.2 80.2,77 78,77 L57,77 C55.3,77 54,78.2 54,79.5 C54,78.2 52.7,77 51,77 L30,77 C27.8,77 26,75.2 26,73 Z" />
+
+    <!-- Left warm cream page -->
+    <path
+        android:fillColor="#F9F2E2"
+        android:pathData="M29,34 C29,32.9 29.9,32 31,32 L50.5,32 C52.4,32 54,33.6 54,35.5 L54,76 C54,74.3 52.4,73 50.5,73 L31,73 C29.9,73 29,72.1 29,71 Z" />
+
+    <!-- Right slightly shaded cream page -->
+    <path
+        android:fillColor="#F1E8D4"
+        android:pathData="M79,34 C79,32.9 78.1,32 77,32 L57.5,32 C55.6,32 54,33.6 54,35.5 L54,76 C54,74.3 55.6,73 57.5,73 L77,73 C78.1,73 79,72.1 79,71 Z" />
+
+    <!-- Center spine shadow -->
+    <path
+        android:fillColor="#D9CEB6"
+        android:pathData="M53.2,34.5 L54.8,34.5 L54.8,75.5 L53.2,75.5 Z" />
+
+    <!-- Subtle editorial lines on left page -->
+    <path
+        android:fillColor="#C6BBA3"
+        android:pathData="M34,42h14v2.2h-14z M34,48h15v2.2h-15z M34,54h15v2.2h-15z M34,60h10v2.2h-10z" />
+
+    <!-- Top fold shadow of bookmark ribbon -->
+    <path
+        android:fillColor="#CD2D00"
+        android:pathData="M61,29 L64,32 L71,32 L68,29 Z" />
+
+    <!-- Signature #FF5500 folded bookmark ribbon with V-notch tail -->
+    <path
+        android:fillColor="#FF5500"
+        android:pathData="M62,29 L71,29 C72.1,29 73,29.9 73,31 L73,66 L67.5,61.5 L62,66 L62,31 C62,29.9 62.9,29 62,29 Z" />
+</vector>

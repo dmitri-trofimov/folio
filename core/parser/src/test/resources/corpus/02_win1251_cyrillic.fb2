@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>prose_classic</genre>
+      <author>
+        <first-name>Алексей</first-name>
+        <middle-name>Николаевич</middle-name>
+        <last-name>Соколов</last-name>
+      </author>
+      <book-title>Тишина бумажного переплета</book-title>
+      <annotation>
+        <p>Тестовая книга в кодировке Windows-1251 для проверки кириллических переносов, кавычек-«елочек» и сносок.</p>
+      </annotation>
+      <date value="2024">2024</date>
+      <coverpage><image l:href="#cover.png"/></coverpage>
+      <lang>ru</lang>
+      <sequence name="Библиотека Фолио" number="1"/>
+    </title-info>
+    <document-info>
+      <id>folio-fixture-02-win1251</id>
+    </document-info>
+  </description>
+  <body>
+    <section id="ru_ch1">
+      <title><p>Глава 1. Бескомпромиссная типографика</p></title>
+      <p>Высококвалифицированный типограф рассматривал рентгеноэлектрокардиографический оттиск и говорил: «Настоящая читалка обязана безупречно расставлять русские переносы и выравнивать строки по ширине без рек белых пробелов»<a l:href="#ru_fn1" type="note">[1]</a>.</p>
+      <empty-line/>
+      <p>Второй абзац после пустой строки проверяет отступ первой строки и корректность сохранения позиции при изменении кегля шрифта от двенадцати до тридцати шести пунктов.</p>
+    </section>
+    <section id="ru_ch2">
+      <title><p>Глава 2. Вечерняя лампа</p></title>
+      <p>Мягкий оттенок сепии снижает утомляемость глаз при длительном чтении в сумерках — особенно на экранах с высокой плотностью пикселей.</p>
+    </section>
+  </body>
+  <body name="notes">
+    <section id="ru_fn1">
+      <title><p>1</p></title>
+      <p>Примечание редактора: проверка отображения русской сноски во всплывающей нижней панели.</p>
+    </section>
+  </body>
+  <binary id="cover.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAKAAAADwCAIAAAAII/iNAAAH30lEQVR42u3R15cX1BXF8fs8v5a/SCMIkQhSRxAGkAFBqiAMwgCCtKEJUgWTaGJL71ETe0miKf8Tuec+7rPzfu5Ze63P017n6XzL1JpHJLGiF2QPvPYRSawGflQSK1PrHpXEFDh94Onvg4fTRTrla/LAfpT4/k/gpx8DdudGiY+GU+D0gdc/BuzOjRIfDVenRaDdLZLu0HBlasMiYHdulPhouDotBu1usXSHhitTzywGdudGiY+GU+D0gTc+DuzOjRIfDafA6QNvehzYnRslPhquTktAu1si3aHhytTMEmB3bpT4aLg6LQXtbql0h4YrU5uXArtzo8RHwylw+sBbfgDszo0SHw2nwOkDb30C2J0bJT4aToHTB372CWB3bpT4aLg6LQPtbpl0h4YrU9uWAbtzo8RHwylw+sCzPwR250aJj4ZT4PSBtz8J7M6NEh8Np8DpA+94EtidGyU+Gq5Oy0G7Wy7doeHK1HPLgd25UeKj4eq0ArS7FdIdGq4Mdq4A9c6PEh8Np8DpA+96CtidGyU+Gk6B0wd+/ilgd26U+Gi4Oq0E7W6ldIeGK4PdK4HduVHio+HqtAq0u1XSHRquDPasAnbnRomPhiuDvauA3blR4qPh6rQatLvV0h0argz2rQZ250aJj4ar0xrQ7tZId2i4Mti/BtidGyU+Gk6B0wc+sBbYnRslPhpOgdMHfmEtsDs3Snw0XJ3WgXa3TrpDw5XBwXXA7two8dFwdZoG7W5aukPDlcGhafCQjRIfDafA6QO/+DR4yEaJj4ZT4PSBD68HdudGiY+GU+D0gY+sB3bnRomPhqvTBtDuNkh3aLgymNsA7M6NEh8Np8DpAx99BtidGyU+Gk6B0wd+aSOwOzdKfDScAqcPfGwjsDs3Snw0XJ02gXa3SbpDw5XB8U3A7two8dFwdZoB7W5GukPDlcH8DLA7N0p8NFwZzs+AeudHiY+GK8MTm4HduVHio+EUOH3gk5uB3blR4qPh6rQFtLst0h0argxPbQF250aJj4ar01bQ7rZKd2i4Mnx5K7A7N0p8NJwCpw98+llgd26U+Gg4BU4f+Mw2YHdulPhoOAVOH/iVbcDu3Cjx0XB1mgXtbla6Q8OV4dlZYHdulPhouDI8Nwvszo0SHw1Xp+2g3W2X7tBwZXh+O7A7N0p8NFyddoB2t0O6Q8OV4YUdwO7cKPHRcAqcPvDF54DduVHio+EUOH3ghZ3A7two8dFwCpw+8KWdwO7cKPHRcHXaBdrdLukODVeGl3cBu3OjxEfDKXD6wFeeB3bnRomPhlPg9IGv7gZ250aJj4ZT4PSBr+0GdudGiY+Gq9Me0O72SHdouDJ8dQ+wOzdKfDRcnfaCdrdXukPDleH1vcDu3Cjx0XAKnD3w6MY+UO/8KPHRcAqcPvBr+4DduVHio+HqtB+0u/3SHRqujG7uB3bnRomPhqvTAdDuDkh3aLgyunUA2J0bJT4aToHTB779ArA7N0p8NJwCpw985yCwOzdKfDScAqcPfPcgsDs3Snw0XJ0OgXZ3SLpDw5XRvUPA7two8dFwCpw+8OsvArtzo8RHwylw+sD3DwO7c6PER8MpcPrADw4Du3OjxEfD1ekIaHdHpDs0XBm9cQTYnRslPhquTnOg3c1Jd2i4MvrRHLA7N0p8NFwZ/XgO2J0bJT4ark5HQbs7Kt2h4croJ0eB3blR4qPhFDh94DdfAnbnRomPhlPg9IHfOgbszo0SHw2nwOkD//QYsDs3Snw0XJ2Og3Z3XLpDw5XRz44Du3OjxEfD1WketLt56Q4NV0ZvzwO7c6PER8MpcPrA75wAdudGiY+GK+N3ToB650eJj4Yr43dPALtzo8RHw9XpJGh3J6U7NFwZv3cS2J0bJT4ark6nQLs7Jd2h4cr4/VPA7two8dFwCpw+8M9fBnbnRomPhlPg9IF/cRrYnRslPhpOgdMH/uVpYHdulPhouDqdAe3ujHSHhivjX50BdudGiY+GU+D0gX/9CrA7N0p8NJwCpw/8m7PA7two8dFwCpw+8G/PArtzo8RHw9XpHGh356Q7NFwZ/+4csDs3Snw0XJ3Og3Z3XrpDw5Xx788Du3OjxEfDKXD6wH+4AOzOjRIfDafA6QP/8QKwOzdKfDRcnS6CdndRukPDlfGfLgK7c6PER8PVaQG0uwXpDg1Xxn9eAHbnRomPhivjvywAu3OjxEfD1ekSaHeXpDs0XBl/cAnYnRslPhquTpdBu7ss3aHhyvjDy8Du3Cjx0XAKnD7wR1eA3blR4qPhFDh74Mlfr4B650eJj4ar01XQ7q5Kd2i4MvnbVWB3bpT4aLg6XQPt7pp0h4Yrk4+vAbtzo8RHwylw+sCfvArszo0SHw2nwOkDf3od2J0bJT4aToHTB/7sOrA7N0p8NFydboB2d0O6Q8OVyec3gN25UeKj4RQ4feAvXgN250aJj4ZT4PSBv7wJ7M6NEh8Np8DpA391E9idGyU+Gq5Ot0C7uyXdoeHK5OtbwO7cKPHRcHW6DdrdbekODVcm39wGdudGiY+GU+D0gf9+B9idGyU+Gk6B0wf+xx1gd26U+Gi4Ot0F7e6udIeGK5N/3gV250aJj4ar0z3Q7u5Jd2i4Mvn2HrA7N0p8NJwCpw/83evA7two8dFwPLB0igX+131JTIHTB/73fUmsBn4giZXJfx5IYuV7/31DEvsf7Vu8WTAwScQAAAAASUVORK5CYII=</binary>
+</FictionBook>

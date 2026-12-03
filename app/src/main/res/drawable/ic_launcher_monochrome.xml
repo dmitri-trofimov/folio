@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left page silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,35 C28,33.3 29.3,32 31,32 L50,32 C51.6,32 52.8,33.2 52.8,34.8 L52.8,75 C51.8,73.8 50.4,73 48.8,73 L31,73 C29.3,73 28,71.7 28,70 Z" />
+    <!-- Right page with negative-space bookmark cutout + ribbon tail below -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M55.2,34.8 C55.2,33.2 56.4,32 58,32 L60.5,32 L60.5,67.5 L67.5,61.8 L74.5,67.5 L74.5,32 L77,32 C78.7,32 80,33.3 80,35 L80,70 C80,71.7 78.7,73 77,73 L59.2,73 C57.6,73 56.2,73.8 55.2,75 Z M63,29 L72,29 L72,62.5 L67.5,58.8 L63,62.5 Z" />
+</vector>
