@@ -21,6 +21,9 @@ data class ReaderPalette(
     val activeTocRowFill: Color,
     val divider: Color,
     val stepperFill: Color,
+    val switchUncheckedTrack: Color,
+    val switchUncheckedBorder: Color,
+    val switchUncheckedThumb: Color,
     val brandOrange: Color = Color(0xFFFF5500),
     val linkAccent: Color = Color(0xFF3D3DC7),
     val isDarkCanvas: Boolean,
@@ -38,6 +41,9 @@ object ReaderPalettes {
         activeTocRowFill = Color(0xFFF4F4FC),
         divider = Color(0xFFDDDDDD),
         stepperFill = Color(0xFFEEEEEE),
+        switchUncheckedTrack = Color(0xFFE6E6EA),
+        switchUncheckedBorder = Color(0xFF626262),
+        switchUncheckedThumb = Color(0xFF626262),
         linkAccent = Color(0xFF262FAB),
         isDarkCanvas = false,
     )
@@ -53,6 +59,9 @@ object ReaderPalettes {
         activeTocRowFill = Color(0xFFE4DEC2),
         divider = Color(0xFFE9DFCE),
         stepperFill = Color(0xFFDED8C5),
+        switchUncheckedTrack = Color(0xFFDDD5BF),
+        switchUncheckedBorder = Color(0xFF76634D),
+        switchUncheckedThumb = Color(0xFF76634D),
         linkAccent = Color(0xFF9E3D00),
         isDarkCanvas = false,
     )
@@ -68,6 +77,9 @@ object ReaderPalettes {
         activeTocRowFill = Color(0xFF595959),
         divider = Color(0xFF5A595B),
         stepperFill = Color(0xFF525057),
+        switchUncheckedTrack = Color(0xFF4E4C53),
+        switchUncheckedBorder = Color(0xFFB8B5BE),
+        switchUncheckedThumb = Color(0xFFB8B5BE),
         linkAccent = Color(0xFFFF884C),
         isDarkCanvas = true,
     )
@@ -83,6 +95,9 @@ object ReaderPalettes {
         activeTocRowFill = Color(0xFF242325),
         divider = Color(0xFF242325),
         stepperFill = Color(0xFF2C2C2E),
+        switchUncheckedTrack = Color(0xFF2C2C2E),
+        switchUncheckedBorder = Color(0xFF8E8E93),
+        switchUncheckedThumb = Color(0xFFB5B5BA),
         linkAccent = Color(0xFFFF884C),
         isDarkCanvas = true,
     )
@@ -94,6 +109,9 @@ object ReaderPalettes {
                 brandOrange = Color(0xFF0B0B0B),
                 divider = Color(0xFF0B0B0B),
                 activeTocRowFill = Color(0xFFDEDEDE),
+                switchUncheckedTrack = Color(0xFFFFFFFF),
+                switchUncheckedBorder = Color(0xFF0B0B0B),
+                switchUncheckedThumb = Color(0xFF0B0B0B),
             )
         }
         val sysDark = isSystemInDarkTheme()

@@ -94,13 +94,26 @@ class MainActivity : AppCompatActivity() {
                         AppCompatDelegate.setApplicationLocales(preferred)
                     }
                 }
-                intent?.data?.let { uri -> vm.handleDeepLinkUri(uri) }
+                val launchUri = intent?.data
+                vm.restoreInitialDestinationIfNeeded(hasLaunchDeepLink = launchUri != null)
+                if (launchUri != null) {
+                    vm.handleDeepLinkUri(launchUri)
+                }
             }
 
             val prefs by vm.preferencesState.collectAsStateWithLifecycle()
+            val startupReady by vm.startupReady.collectAsStateWithLifecycle()
 
             FolioAppTheme(themeMode = prefs.appThemeMode) {
-                FolioAppRoot(vm = vm)
+                if (startupReady) {
+                    FolioAppRoot(vm = vm)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(FolioTheme.colors.backgroundPrimary),
+                    )
+                }
             }
         }
     }

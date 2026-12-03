@@ -149,11 +149,14 @@
     <string name="lang_russian">Русский</string>
     <string name="profile_theme_label">Тема приложения</string>
     <string name="app_theme_system">Как в системе</string>
+    <string name="app_theme_system_short">Система</string>
     <string name="app_theme_light">Светлая</string>
     <string name="app_theme_dark">Тёмная</string>
     <string name="app_theme_eink">E-Ink (высокий контраст)</string>
+    <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Импортировать свой шрифт (.ttf / .otf)</string>
-    <string name="profile_import_books_row">Импортировать файлы книг (.fb2, .fbz, .fb3)</string>
+    <string name="profile_import_books_row">Импортировать файлы книг (.fb2, .fb2.zip, .fbz, .fb3)</string>
+    <string name="profile_library_actions_title">Цитаты и библиотека</string>
 
     <!-- Reader Canvas & Overlays -->
     <string name="reader_pages_left_chapter">Еще %1$d стр.</string>
@@ -177,12 +180,21 @@
     <string name="theme_black">Чёрный</string>
     <string name="theme_as_system">Как в системе</string>
     <string name="theme_custom">Своя цветовая схема</string>
+    <string name="theme_custom_short">Своя</string>
+    <string name="font_picker_sample">Съешь ещё этих мягких французских булок</string>
+    <string name="font_picker_badge_aa">Аа</string>
     <string name="settings_font_size">Размер шрифта</string>
     <string name="settings_font_family">Шрифт</string>
     <string name="settings_vertical_scroll">Вертикальный скролл</string>
     <string name="settings_all_settings">Все настройки</string>
 
     <string name="full_settings_title">Все настройки</string>
+    <string name="settings_preview_label">Предпросмотр страницы</string>
+    <string name="settings_preview_meta">%1$d sp • %2$s×</string>
+    <string name="settings_preview_book_title">Folio — Глава 4</string>
+    <string name="settings_preview_sample_text">Хорошая типографика растворяется в тексте: выверенные поля, спокойный ритм строк и мягкий контраст позволяют взгляду свободно скользить по странице.</string>
+    <string name="settings_brightness_label">Яркость экрана</string>
+    <string name="settings_theme_label">Цветовая тема страницы</string>
     <string name="settings_section_colors">Цвета и яркость</string>
     <string name="settings_custom_bg_label">Цвет фона страницы</string>
     <string name="settings_custom_fg_label">Цвет текста</string>
@@ -199,16 +211,23 @@
     <string name="settings_section_controls">Управление чтением</string>
     <string name="settings_orientation">Ориентация</string>
     <string name="orientation_auto">Автоматически</string>
+    <string name="orientation_auto_short">Авто</string>
     <string name="orientation_portrait">Вертикальная</string>
+    <string name="orientation_portrait_short">Портрет</string>
     <string name="orientation_landscape">Горизонтальная</string>
+    <string name="orientation_landscape_short">Альбом</string>
     <string name="settings_page_turn_mode">Способ перелистывания</string>
     <string name="turn_tap_and_swipe">Нажатие и пролистывание</string>
+    <string name="turn_tap_and_swipe_short">Тап и свайп</string>
     <string name="turn_tap_only">Только нажатие</string>
+    <string name="turn_tap_only_short">Тап</string>
     <string name="turn_swipe_only">Только пролистывание</string>
+    <string name="turn_swipe_only_short">Свайп</string>
     <string name="settings_page_animation">Анимация перелистывания</string>
     <string name="anim_slide">Сдвиг</string>
     <string name="anim_curl">Листание</string>
     <string name="anim_none">Без анимации</string>
+    <string name="anim_none_short">Нет</string>
     <string name="settings_invert_tap_zones">Инвертировать зоны перелистывания</string>
     <string name="settings_volume_keys">Листание кнопками громкости</string>
     <string name="settings_brightness_gesture">Регулировка подсветки жестом</string>

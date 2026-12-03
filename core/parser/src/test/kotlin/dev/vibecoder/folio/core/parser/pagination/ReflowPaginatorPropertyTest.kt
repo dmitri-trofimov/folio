@@ -243,4 +243,46 @@ class ReflowPaginatorPropertyTest {
             assertThat(reconstructed[i].orEmpty()).isEqualTo(doc.primaryBody.blocks[i].plainText)
         }
     }
+
+    @Test
+    fun `page breaks never split words mid-syllable when hyphenation is active`() {
+        val longPara = buildString {
+            repeat(40) {
+                append("Кодирующий агент создаёт высокопроизводительные модули синхронизации и проверяет рентгеноэлектрокардиографический перенос. ")
+            }
+        }.trim()
+        val doc = BookDocument(
+            metadata = BookMetadata(
+                format = BookFormat.FB2,
+                title = "Тест переносов",
+                authors = listOf(AuthorInfo("Тест", "", "Автор")),
+                lang = "ru",
+            ),
+            bodies = listOf(BookBody(null, listOf(BlockNode.ParagraphBlock(StyledText(longPara))))),
+            toc = emptyList(),
+        )
+        val cfg = PaginationConfig(
+            viewportWidthPx = 720,
+            viewportHeightPx = 900,
+            density = 2.5f,
+            fontSizeSp = 20,
+            hyphenation = true,
+            lang = "ru",
+        )
+        val paginated = paginator.paginate(doc, cfg)
+        assertThat(paginated.totalPages).isGreaterThan(2)
+
+        for (i in 0 until paginated.pages.size - 1) {
+            val lastSlice = paginated.pages[i].slices.last()
+            val nextSlice = paginated.pages[i + 1].slices.first()
+            if (lastSlice.blockIndex == nextSlice.blockIndex && lastSlice.text.isNotEmpty() && nextSlice.text.isNotEmpty()) {
+                val endsLetter = lastSlice.text.last().isLetter()
+                val startsLetter = nextSlice.text.first().isLetter()
+                assertWithMessage("Page $i ended with '${lastSlice.text.takeLast(12)}' and page ${i + 1} started with '${nextSlice.text.take(12)}'")
+                    .that(endsLetter && startsLetter)
+                    .isFalse()
+            }
+        }
+        assertThat(paginated.reconstructBlockTexts()[0]).isEqualTo(longPara)
+    }
 }

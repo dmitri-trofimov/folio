@@ -72,6 +72,35 @@ class FolioViewModel(
     private val _backStack = MutableStateFlow<List<FolioScreen>>(listOf(FolioScreen.HomeTabs))
     val backStack: StateFlow<List<FolioScreen>> = _backStack.asStateFlow()
 
+    private var startupRestored = false
+    private val _startupReady = MutableStateFlow(false)
+    val startupReady: StateFlow<Boolean> = _startupReady.asStateFlow()
+
+    fun restoreInitialDestinationIfNeeded(hasLaunchDeepLink: Boolean) {
+        if (startupRestored) return
+        startupRestored = true
+        if (hasLaunchDeepLink) {
+            _startupReady.value = true
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val persisted = prefs.state.first()
+                val activeId = persisted.activeBookId
+                if (persisted.lastScreenWasReader && !activeId.isNullOrBlank()) {
+                    val books = repo.allBooks.first()
+                    val target = books.firstOrNull { it.id == activeId && !it.isArchived }
+                    if (target != null && _backStack.value == listOf(FolioScreen.HomeTabs)) {
+                        _backStack.value = listOf(FolioScreen.HomeTabs, FolioScreen.Reader(target.id))
+                    } else if (target == null) {
+                        prefs.setLastScreenWasReader(false)
+                    }
+                }
+            }
+            _startupReady.value = true
+        }
+    }
+
     private val _uiEvents = MutableSharedFlow<UiMessageEvent>(extraBufferCapacity = 8)
     val uiEvents = _uiEvents.asSharedFlow()
 
@@ -232,6 +261,9 @@ class FolioViewModel(
         }
         _selectedTab.value = tab
         _backStack.value = listOf(FolioScreen.HomeTabs)
+        viewModelScope.launch {
+            prefs.setLastScreenWasReader(false)
+        }
     }
 
     fun navigateTo(screen: FolioScreen) {
@@ -241,7 +273,13 @@ class FolioViewModel(
     fun popBack(): Boolean {
         val current = _backStack.value
         if (current.size <= 1) return false
-        _backStack.value = current.dropLast(1)
+        val nextStack = current.dropLast(1)
+        _backStack.value = nextStack
+        if (current.lastOrNull() is FolioScreen.Reader && nextStack.lastOrNull() !is FolioScreen.Reader) {
+            viewModelScope.launch {
+                prefs.setLastScreenWasReader(false)
+            }
+        }
         return true
     }
 
@@ -252,6 +290,7 @@ class FolioViewModel(
     fun openReader(bookId: String, initialListsTab: ReaderListsTab? = null) {
         viewModelScope.launch {
             prefs.setActiveBookId(bookId)
+            prefs.setLastScreenWasReader(true)
         }
         val currentTop = _backStack.value.lastOrNull()
         if (currentTop is FolioScreen.Reader && currentTop.bookId == bookId) {

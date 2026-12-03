@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -71,6 +72,11 @@ import dev.vibecoder.folio.core.domain.LibraryBook
 import dev.vibecoder.folio.core.domain.QuoteNoteItem
 import dev.vibecoder.folio.core.domain.ReadingGoalConfig
 import dev.vibecoder.folio.core.domain.WatchedFolderItem
+import dev.vibecoder.folio.ui.components.ExpressiveCardSegment
+import dev.vibecoder.folio.ui.components.ExpressiveConnectedButtonGroup
+import dev.vibecoder.folio.ui.components.ExpressiveConnectedOption
+import dev.vibecoder.folio.ui.components.ExpressiveSectionHeader
+import dev.vibecoder.folio.ui.components.ExpressiveSettingsGroup
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
 import dev.vibecoder.folio.ui.theme.FolioTheme
 
@@ -346,13 +352,15 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = FolioTheme.colors
+    val heroOuterShape = RoundedCornerShape(28.dp)
+    val heroInnerShape = RoundedCornerShape(16.dp)
 
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxSize()
-            .background(colors.backgroundPrimary)
+            .background(colors.expressiveSettingsCanvas)
             .statusBarsPadding(),
     ) {
         item {
@@ -360,165 +368,262 @@ fun ProfileScreen(
                 text = stringResource(R.string.profile_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.contentPrimary,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
             )
         }
 
-        // Stats + Goal Hero Card
-        item {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, colors.borderOutline, RoundedCornerShape(20.dp))
-                    .background(colors.backgroundSurface)
-                    .padding(16.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ProfileStatItem(totalBooksCount.toString(), stringResource(R.string.profile_stats_books), Modifier.weight(1f))
-                    ProfileStatItem(finishedBooksCount.toString(), stringResource(R.string.profile_stats_finished), Modifier.weight(1f))
-                    ProfileStatItem(totalQuotesCount.toString(), stringResource(R.string.profile_stats_quotes), Modifier.weight(1f))
-                }
-
-                HorizontalDivider(color = colors.borderOutline)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(onClick = onOpenGoalSheet),
-                ) {
-                    Icon(Icons.Filled.Flag, contentDescription = null, tint = colors.goalBadgeTeal)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.goal_year_progress, finishedThisYear, readingGoal.annualBookTarget),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.contentPrimary,
-                        )
-                        Text(
-                            text = stringResource(R.string.goal_today_progress, todayMinutes, readingGoal.dailyMinutesTarget),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.contentSecondary,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.actionPrimary)
-                }
-            }
-        }
-
-        // Quotes & Quick Actions Card
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, colors.borderOutline, RoundedCornerShape(18.dp))
-                    .background(colors.backgroundSurface),
-            ) {
-                ProfileActionRow(
-                    icon = Icons.Filled.FormatQuote,
-                    label = stringResource(R.string.profile_all_quotes_row),
-                    trailing = totalQuotesCount.toString(),
-                    onClick = onOpenAllQuotes,
-                )
-                HorizontalDivider(color = colors.borderOutline)
-                ProfileActionRow(
-                    icon = Icons.Filled.Share,
-                    label = stringResource(R.string.profile_export_quotes_md),
-                    onClick = onExportAllQuotes,
-                )
-                HorizontalDivider(color = colors.borderOutline)
-                ProfileActionRow(
-                    icon = Icons.Filled.FileOpen,
-                    label = stringResource(R.string.profile_import_books_row),
-                    onClick = onImportBooks,
-                )
-                HorizontalDivider(color = colors.borderOutline)
-                ProfileActionRow(
-                    icon = Icons.Filled.FontDownload,
-                    label = stringResource(R.string.profile_custom_fonts_row),
-                    onClick = onImportCustomFont,
-                )
-            }
-        }
-
-        // Watched Library Folders Section
+        // Hero Stats + Reading Goal Container (28dp outer, 12dp padding -> 16dp optical nested tiles)
         item {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, colors.borderOutline, RoundedCornerShape(18.dp))
-                    .background(colors.backgroundSurface)
-                    .padding(16.dp),
+                    .clip(heroOuterShape)
+                    .then(
+                        if (colors.isEink) {
+                            Modifier.border(1.dp, colors.borderOutline, heroOuterShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .background(colors.expressiveCardContainer)
+                    .padding(12.dp),
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = stringResource(R.string.profile_watched_folders_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.contentPrimary,
+                    ProfileStatTile(
+                        value = totalBooksCount.toString(),
+                        label = stringResource(R.string.profile_stats_books),
                         modifier = Modifier.weight(1f),
                     )
-                    if (watchedFolders.isNotEmpty()) {
-                        IconButton(onClick = onRescanFolders, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.profile_rescan_folders),
-                                tint = colors.actionPrimary,
-                            )
-                        }
-                    }
-                    IconButton(onClick = onAddWatchedFolder, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.profile_add_watched_folder),
-                            tint = colors.actionPrimary,
-                        )
-                    }
+                    ProfileStatTile(
+                        value = finishedBooksCount.toString(),
+                        label = stringResource(R.string.profile_stats_finished),
+                        modifier = Modifier.weight(1f),
+                    )
+                    ProfileStatTile(
+                        value = totalQuotesCount.toString(),
+                        label = stringResource(R.string.profile_stats_quotes),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
 
-                if (watchedFolders.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.profile_no_watched_folders),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.contentSecondary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 58.dp)
+                        .clip(heroInnerShape)
+                        .then(
+                            if (colors.isEink) {
+                                Modifier.border(1.dp, colors.borderOutline, heroInnerShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .background(colors.expressiveControlFill)
+                        .clickable(onClick = onOpenGoalSheet)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(colors.expressiveCardContainer),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Flag,
+                            contentDescription = null,
+                            tint = colors.goalBadgeTeal,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                R.string.goal_year_progress,
+                                finishedThisYear,
+                                readingGoal.annualBookTarget,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.contentPrimary,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.goal_today_progress,
+                                todayMinutes,
+                                readingGoal.dailyMinutesTarget,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.contentSecondary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.actionPrimary,
                     )
-                } else {
-                    watchedFolders.forEach { folder ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
+                }
+            }
+        }
+
+        // Segmented Quotes & Library Actions Group
+        item {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ExpressiveSectionHeader(stringResource(R.string.profile_library_actions_title))
+                Spacer(Modifier.height(4.dp))
+                ExpressiveSettingsGroup {
+                    ProfileExpressiveActionSegment(
+                        index = 0,
+                        count = 4,
+                        icon = Icons.Filled.FormatQuote,
+                        label = stringResource(R.string.profile_all_quotes_row),
+                        trailing = totalQuotesCount.toString(),
+                        onClick = onOpenAllQuotes,
+                    )
+                    ProfileExpressiveActionSegment(
+                        index = 1,
+                        count = 4,
+                        icon = Icons.Filled.Share,
+                        label = stringResource(R.string.profile_export_quotes_md),
+                        onClick = onExportAllQuotes,
+                    )
+                    ProfileExpressiveActionSegment(
+                        index = 2,
+                        count = 4,
+                        icon = Icons.Filled.FileOpen,
+                        label = stringResource(R.string.profile_import_books_row),
+                        onClick = onImportBooks,
+                    )
+                    ProfileExpressiveActionSegment(
+                        index = 3,
+                        count = 4,
+                        icon = Icons.Filled.FontDownload,
+                        label = stringResource(R.string.profile_custom_fonts_row),
+                        onClick = onImportCustomFont,
+                    )
+                }
+            }
+        }
+
+        // Watched Library Folders Segmented Group
+        item {
+            val folderSegmentCount = 1 + watchedFolders.size
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ExpressiveSectionHeader(stringResource(R.string.profile_watched_folders_title))
+                Spacer(Modifier.height(4.dp))
+                ExpressiveSettingsGroup {
+                    ExpressiveCardSegment(index = 0, count = folderSegmentCount) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = colors.actionPrimary)
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = folder.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.contentPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                onClick = { onRemoveFolder(folder.id) },
-                                modifier = Modifier.size(48.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = stringResource(R.string.action_delete),
-                                    tint = colors.errorDanger,
+                                Text(
+                                    text = stringResource(R.string.profile_watched_folders_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.contentPrimary,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (watchedFolders.isNotEmpty()) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .padding(4.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.expressiveControlFill)
+                                            .clickable(onClick = onRescanFolders),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = stringResource(R.string.profile_rescan_folders),
+                                            tint = colors.actionPrimary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .padding(4.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.actionSecondaryFill)
+                                        .clickable(onClick = onAddWatchedFolder),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = stringResource(R.string.profile_add_watched_folder),
+                                        tint = if (colors.isDark) colors.contentPrimary else colors.actionPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            if (watchedFolders.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.profile_no_watched_folders),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.contentSecondary,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    watchedFolders.forEachIndexed { idx, folder ->
+                        ExpressiveCardSegment(index = idx + 1, count = folderSegmentCount) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .padding(start = 16.dp, end = 8.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.expressiveControlFill),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.FolderOpen,
+                                        contentDescription = null,
+                                        tint = colors.actionPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = folder.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.contentPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { onRemoveFolder(folder.id) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = colors.errorDanger,
+                                    )
+                                }
                             }
                         }
                     }
@@ -526,70 +631,62 @@ fun ProfileScreen(
             }
         }
 
-        // Appearance & Localization Switcher
+        // Appearance & Localization Segmented Group
         item {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, colors.borderOutline, RoundedCornerShape(18.dp))
-                    .background(colors.backgroundSurface)
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.profile_appearance_language_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.contentPrimary,
-                )
-
-                Text(
-                    text = stringResource(R.string.profile_language_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.contentSecondary,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        AppLanguage.SYSTEM to R.string.lang_system,
-                        AppLanguage.EN to R.string.lang_english,
-                        AppLanguage.RU to R.string.lang_russian,
-                    ).forEach { (lang, resId) ->
-                        FilterChip(
-                            selected = currentLanguage == lang,
-                            onClick = { onSelectLanguage(lang) },
-                            label = { Text(text = stringResource(resId)) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.brandAccentContainer,
-                                selectedLabelColor = colors.brandAccent,
-                            ),
-                            modifier = Modifier.heightIn(min = 44.dp),
-                        )
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ExpressiveSectionHeader(stringResource(R.string.profile_appearance_language_title))
+                Spacer(Modifier.height(4.dp))
+                ExpressiveSettingsGroup {
+                    ExpressiveCardSegment(index = 0, count = 2) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_language_label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.contentSecondary,
+                            )
+                            ExpressiveConnectedButtonGroup(
+                                options = listOf(
+                                    ExpressiveConnectedOption(AppLanguage.SYSTEM, stringResource(R.string.lang_system)),
+                                    ExpressiveConnectedOption(AppLanguage.EN, stringResource(R.string.lang_english)),
+                                    ExpressiveConnectedOption(AppLanguage.RU, stringResource(R.string.lang_russian)),
+                                ),
+                                selectedValue = currentLanguage,
+                                useBrandOrangeAccent = true,
+                                onSelect = onSelectLanguage,
+                            )
+                        }
                     }
-                }
 
-                Text(
-                    text = stringResource(R.string.profile_theme_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.contentSecondary,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        AppThemeMode.SYSTEM to R.string.app_theme_system,
-                        AppThemeMode.LIGHT to R.string.app_theme_light,
-                        AppThemeMode.DARK to R.string.app_theme_dark,
-                        AppThemeMode.EINK to R.string.app_theme_eink,
-                    ).forEach { (mode, resId) ->
-                        FilterChip(
-                            selected = currentThemeMode == mode,
-                            onClick = { onSelectThemeMode(mode) },
-                            label = { Text(text = stringResource(resId)) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.actionSecondaryFill,
-                                selectedLabelColor = colors.actionPrimary,
-                            ),
-                            modifier = Modifier.heightIn(min = 44.dp),
-                        )
+                    ExpressiveCardSegment(index = 1, count = 2) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_theme_label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.contentSecondary,
+                            )
+                            ExpressiveConnectedButtonGroup(
+                                options = listOf(
+                                    ExpressiveConnectedOption(AppThemeMode.SYSTEM, stringResource(R.string.app_theme_system_short)),
+                                    ExpressiveConnectedOption(AppThemeMode.LIGHT, stringResource(R.string.app_theme_light)),
+                                    ExpressiveConnectedOption(AppThemeMode.DARK, stringResource(R.string.app_theme_dark)),
+                                    ExpressiveConnectedOption(AppThemeMode.EINK, stringResource(R.string.app_theme_eink_short)),
+                                ),
+                                selectedValue = currentThemeMode,
+                                onSelect = onSelectThemeMode,
+                            )
+                        }
                     }
                 }
             }
@@ -598,18 +695,30 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileStatItem(value: String, label: String, modifier: Modifier = Modifier) {
+private fun ProfileStatTile(value: String, label: String, modifier: Modifier = Modifier) {
     val colors = FolioTheme.colors
+    val tileShape = RoundedCornerShape(16.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier,
+        modifier = modifier
+            .clip(tileShape)
+            .then(
+                if (colors.isEink) {
+                    Modifier.border(1.dp, colors.borderOutline, tileShape)
+                } else {
+                    Modifier
+                },
+            )
+            .background(colors.expressiveControlFill)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
     ) {
         Text(
             text = value,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.actionPrimary,
+            color = if (colors.isDark) colors.contentPrimary else colors.actionPrimary,
         )
+        Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -621,41 +730,72 @@ private fun ProfileStatItem(value: String, label: String, modifier: Modifier = M
 }
 
 @Composable
-private fun ProfileActionRow(
+private fun ProfileExpressiveActionSegment(
+    index: Int,
+    count: Int,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     trailing: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = FolioTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+    ExpressiveCardSegment(
+        index = index,
+        count = count,
+        onClick = onClick,
     ) {
-        Icon(icon, contentDescription = null, tint = colors.actionPrimary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.contentPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.expressiveControlFill),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.actionPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Text(
-                text = trailing,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.actionPrimary,
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.contentPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(6.dp))
+            if (trailing != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.actionSecondaryFill)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = trailing,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (colors.isDark) colors.contentPrimary else colors.actionPrimary,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.contentSecondary,
+            )
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.contentSecondary)
     }
 }
 

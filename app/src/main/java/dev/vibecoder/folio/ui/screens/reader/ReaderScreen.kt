@@ -1,7 +1,9 @@
 package dev.vibecoder.folio.ui.screens.reader
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -14,8 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -128,6 +133,7 @@ import dev.vibecoder.folio.core.parser.pagination.SmartAndroidLineMeasurer
 import dev.vibecoder.folio.ui.components.rememberOfflineBitmap
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
+import dev.vibecoder.folio.ui.theme.FolioTheme
 import dev.vibecoder.folio.ui.theme.ReaderFontRegistry
 import dev.vibecoder.folio.ui.theme.ReaderPalette
 import dev.vibecoder.folio.ui.theme.ReaderPalettes
@@ -192,6 +198,8 @@ fun ReaderScreen(
     var selectionRequest by remember { mutableStateOf<SelectionRequest?>(null) }
     var scrubOriginPageOneBased by remember { mutableStateOf<Int?>(null) }
     var showBrightnessHud by remember { mutableStateOf(false) }
+    var liveDragBrightness by remember { mutableStateOf<Float?>(null) }
+    var hudBrightness by remember { mutableStateOf(settings.customBrightness) }
 
     val anyOverlayVisible = showChrome ||
         showQuickSettings ||
@@ -202,13 +210,26 @@ fun ReaderScreen(
         selectionRequest != null ||
         activeZoomImage != null
 
-    // Apply orientation, window brightness, status bar, and immersive navigation bar while Reader is active
+    val appColors = FolioTheme.colors
+    val effectiveDarkBars = if (showFullSettings) appColors.isDark else palette.isDarkCanvas
+
+    // Apply window brightness independently so dragging brightness never retriggers orientation/insets
+    LaunchedEffect(settings.useSystemBrightness, settings.customBrightness, liveDragBrightness) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val lp = activity.window.attributes
+        val target = liveDragBrightness ?: if (settings.useSystemBrightness) -1f else settings.customBrightness.coerceIn(0.02f, 1f)
+        if (lp.screenBrightness != target) {
+            lp.screenBrightness = target
+            activity.window.attributes = lp
+        }
+    }
+
+    // Apply orientation, status bar, and immersive navigation bar while Reader is active
     LaunchedEffect(
         settings.orientation,
-        settings.useSystemBrightness,
-        settings.customBrightness,
         settings.showStatusBar,
-        palette.isDarkCanvas,
+        effectiveDarkBars,
+        showFullSettings,
         anyOverlayVisible,
     ) {
         val activity = context as? Activity ?: return@LaunchedEffect
@@ -217,18 +238,15 @@ fun ReaderScreen(
             ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        val lp = activity.window.attributes
-        lp.screenBrightness = if (settings.useSystemBrightness) -1f else settings.customBrightness.coerceIn(0.02f, 1f)
-        activity.window.attributes = lp
 
         activity.window.isStatusBarContrastEnforced = false
         activity.window.isNavigationBarContrastEnforced = false
 
         val controller = WindowCompat.getInsetsController(activity.window, view)
-        controller.isAppearanceLightStatusBars = !palette.isDarkCanvas
-        controller.isAppearanceLightNavigationBars = !palette.isDarkCanvas
+        controller.isAppearanceLightStatusBars = !effectiveDarkBars
+        controller.isAppearanceLightNavigationBars = !effectiveDarkBars
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (settings.showStatusBar) {
+        if (settings.showStatusBar || showFullSettings) {
             controller.show(WindowInsetsCompat.Type.statusBars())
         } else {
             controller.hide(WindowInsetsCompat.Type.statusBars())
@@ -263,9 +281,9 @@ fun ReaderScreen(
         }
     }
 
-    LaunchedEffect(showBrightnessHud, settings.customBrightness) {
-        if (showBrightnessHud) {
-            delay(1100)
+    LaunchedEffect(showBrightnessHud, liveDragBrightness, hudBrightness) {
+        if (showBrightnessHud && liveDragBrightness == null) {
+            delay(850)
             showBrightnessHud = false
         }
     }
@@ -355,7 +373,9 @@ fun ReaderScreen(
 
         LaunchedEffect(document, paginationConfig) {
             val computed = withContext(Dispatchers.Default) {
-                val paginator = ReflowPaginator { cfg ->
+                val paginator = ReflowPaginator(
+                    spToPx = { sp -> with(density) { sp.sp.toPx() } },
+                ) { cfg ->
                     if (fontRegistry != null) {
                         SmartAndroidLineMeasurer(
                             typefaceResolver = fontRegistry::resolveAndroidTypeface,
@@ -522,8 +542,91 @@ fun ReaderScreen(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                // Page Body Area
-                Box(modifier = Modifier.weight(1f)) {
+                // Page Body Area (with parent-level Initial-pass left-edge 56dp vertical brightness gesture
+                // so taps and horizontal page swipes pass through seamlessly!)
+                val latestSettings by rememberUpdatedState(settings)
+                val latestAnyOverlay by rememberUpdatedState(anyOverlayVisible)
+                val latestOnUpdateSettings by rememberUpdatedState(onUpdateSettings)
+                val edgeStripWidthPx = with(density) { 56.dp.toPx() }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                if (!latestSettings.brightnessGesture || latestAnyOverlay || down.position.x > edgeStripWidthPx) {
+                                    return@awaitEachGesture
+                                }
+
+                                val touchSlop = viewConfiguration.touchSlop
+                                val startPos = down.position
+                                var lockedVertical = false
+                                var currentBrightness = if (latestSettings.useSystemBrightness) {
+                                    readCurrentSystemBrightness(context, latestSettings.customBrightness)
+                                } else {
+                                    latestSettings.customBrightness.coerceIn(0.02f, 1f)
+                                }
+                                var lastY = startPos.y
+
+                                while (true) {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        if (lockedVertical) {
+                                            change.consume()
+                                        }
+                                        break
+                                    }
+
+                                    val pos = change.position
+                                    if (!lockedVertical) {
+                                        val absDx = kotlin.math.abs(pos.x - startPos.x)
+                                        val absDy = kotlin.math.abs(pos.y - startPos.y)
+                                        if (absDx > touchSlop && absDx > absDy * 1.15f) {
+                                            // Horizontal page swipe — bail out so HorizontalPager handles it
+                                            return@awaitEachGesture
+                                        }
+                                        if (absDy > touchSlop && absDy >= absDx) {
+                                            lockedVertical = true
+                                            lastY = pos.y
+                                            liveDragBrightness = currentBrightness
+                                            hudBrightness = currentBrightness
+                                            showBrightnessHud = true
+                                            change.consume()
+                                        }
+                                    } else {
+                                        val deltaY = pos.y - lastY
+                                        lastY = pos.y
+                                        change.consume()
+                                        if (deltaY != 0f) {
+                                            val travelPx = (size.height * 0.58f).coerceAtLeast(300f)
+                                            currentBrightness = (currentBrightness - deltaY / travelPx).coerceIn(0.02f, 1f)
+                                            liveDragBrightness = currentBrightness
+                                            hudBrightness = currentBrightness
+                                            showBrightnessHud = true
+                                            (context as? Activity)?.window?.let { win ->
+                                                val lp = win.attributes
+                                                lp.screenBrightness = currentBrightness
+                                                win.attributes = lp
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (lockedVertical) {
+                                    val finalBrightness = currentBrightness
+                                    liveDragBrightness = null
+                                    latestOnUpdateSettings {
+                                        it.copy(useSystemBrightness = false, customBrightness = finalBrightness)
+                                    }
+                                }
+                            }
+                        },
+                ) {
                     if (settings.verticalScroll) {
                         LazyColumn(
                             state = scrollListState,
@@ -734,34 +837,6 @@ fun ReaderScreen(
                             }
                         }
                     }
-
-                    // Left-edge 36dp vertical drag brightness gesture strip
-                    if (settings.brightnessGesture) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .fillMaxHeight()
-                                .width(32.dp)
-                                .pointerInput(settings.customBrightness) {
-                                    var accumBrightness = settings.customBrightness
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            accumBrightness = settings.customBrightness
-                                            showBrightnessHud = true
-                                        },
-                                        onVerticalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val delta = -dragAmount / size.height.coerceAtLeast(300).toFloat()
-                                            accumBrightness = (accumBrightness + delta).coerceIn(0.02f, 1f)
-                                            showBrightnessHud = true
-                                            onUpdateSettings {
-                                                it.copy(useSystemBrightness = false, customBrightness = accumBrightness)
-                                            }
-                                        },
-                                    )
-                                },
-                        )
-                    }
                 }
 
                 // Bottom 2dp Micro-Progress Bar ("Показывать прогресс чтения")
@@ -789,19 +864,41 @@ fun ReaderScreen(
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center),
             ) {
+                val displayBrightness = (liveDragBrightness ?: hudBrightness).coerceIn(0.02f, 1f)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(palette.overlayChromeSurface.copy(alpha = 0.95f))
-                        .border(1.dp, palette.divider, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(palette.overlayChromeSurface.copy(alpha = 0.96f))
+                        .border(1.dp, palette.divider, RoundedCornerShape(28.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                 ) {
-                    Icon(Icons.Filled.WbSunny, contentDescription = null, tint = palette.brandOrange, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        Icons.Filled.WbSunny,
+                        contentDescription = null,
+                        tint = palette.brandOrange,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(palette.switchUncheckedTrack),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(displayBrightness)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(palette.brandOrange),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.brightness_percent, (settings.customBrightness * 100).roundToInt()),
-                        fontWeight = FontWeight.SemiBold,
+                        text = stringResource(R.string.brightness_percent, (displayBrightness * 100).roundToInt()),
+                        fontWeight = FontWeight.Bold,
                         color = palette.overlayPrimaryText,
                     )
                 }
@@ -1026,6 +1123,21 @@ fun ReaderScreen(
             }
         }
     }
+}
+
+private fun readCurrentSystemBrightness(context: Context, fallback: Float): Float {
+    val activity = context as? Activity
+    val winB = activity?.window?.attributes?.screenBrightness ?: -1f
+    if (winB in 0.02f..1f) return winB
+    return runCatching {
+        val raw = Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.SCREEN_BRIGHTNESS,
+            (fallback * 255f).roundToInt(),
+        )
+        val normalized = if (raw > 255) raw / 4095f else raw / 255f
+        normalized.coerceIn(0.02f, 1f)
+    }.getOrElse { fallback.coerceIn(0.02f, 1f) }
 }
 
 private fun handleCanvasZoneTap(

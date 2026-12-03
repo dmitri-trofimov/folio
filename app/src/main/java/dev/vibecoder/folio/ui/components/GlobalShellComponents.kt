@@ -49,8 +49,6 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -582,13 +580,9 @@ fun ReadingGoalBottomSheet(
                     color = colors.contentPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(
+                FolioSwitch(
                     checked = enabled,
                     onCheckedChange = { enabled = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = colors.brandAccent,
-                    ),
                 )
             }
 

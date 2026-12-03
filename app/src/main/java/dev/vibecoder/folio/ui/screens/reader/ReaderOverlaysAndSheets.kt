@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +18,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,18 +48,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StayCurrentLandscape
+import androidx.compose.material.icons.filled.StayCurrentPortrait
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
@@ -94,16 +110,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vibecoder.folio.R
+import dev.vibecoder.folio.core.domain.AppThemeMode
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookmarkItem
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
@@ -117,10 +139,21 @@ import dev.vibecoder.folio.core.domain.ScreenOrientationMode
 import dev.vibecoder.folio.core.domain.SideMarginPreset
 import dev.vibecoder.folio.core.domain.TocEntry
 import dev.vibecoder.folio.core.parser.InBookSearchHit
+import dev.vibecoder.folio.ui.components.ExpressiveCardSegment
+import dev.vibecoder.folio.ui.components.ExpressiveConnectedButtonGroup
+import dev.vibecoder.folio.ui.components.ExpressiveConnectedOption
+import dev.vibecoder.folio.ui.components.ExpressiveFontPickerSegment
+import dev.vibecoder.folio.ui.components.ExpressiveSectionHeader
+import dev.vibecoder.folio.ui.components.ExpressiveSettingsGroup
+import dev.vibecoder.folio.ui.components.ExpressiveStepperSegment
+import dev.vibecoder.folio.ui.components.ExpressiveSwitchSegment
+import dev.vibecoder.folio.ui.components.ExpressiveThemeCardGrid
+import dev.vibecoder.folio.ui.components.ExpressiveThemeCardOption
 import dev.vibecoder.folio.ui.components.FolioModalBottomSheet
 import dev.vibecoder.folio.ui.components.rememberOfflineBitmap
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
+import dev.vibecoder.folio.ui.theme.FolioTheme
 import dev.vibecoder.folio.ui.theme.ReaderPalette
 import dev.vibecoder.folio.ui.theme.ReaderPalettes
 import kotlin.math.roundToInt
@@ -443,13 +476,10 @@ fun ReaderQuickSettingsPanel(
                 color = palette.overlayPrimaryText,
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            ReaderSwitch(
                 checked = settings.useSystemBrightness,
                 onCheckedChange = { checked -> onUpdateSettings { it.copy(useSystemBrightness = checked) } },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = palette.brandOrange,
-                    checkedTrackColor = palette.brandOrange.copy(alpha = 0.35f),
-                ),
+                palette = palette,
             )
         }
 
@@ -610,13 +640,10 @@ fun ReaderQuickSettingsPanel(
                 color = palette.overlayPrimaryText,
                 modifier = Modifier.weight(1f),
             )
-            Switch(
+            ReaderSwitch(
                 checked = settings.verticalScroll,
                 onCheckedChange = { checked -> onUpdateSettings { it.copy(verticalScroll = checked) } },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = palette.brandOrange,
-                    checkedTrackColor = palette.brandOrange.copy(alpha = 0.35f),
-                ),
+                palette = palette,
             )
         }
 
@@ -638,6 +665,40 @@ fun ReaderQuickSettingsPanel(
             )
         }
     }
+}
+
+@Composable
+private fun ReaderSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    palette: ReaderPalette,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = palette.brandOrange,
+            checkedIconColor = palette.brandOrange,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = palette.switchUncheckedThumb,
+            uncheckedTrackColor = palette.switchUncheckedTrack,
+            uncheckedBorderColor = palette.switchUncheckedBorder,
+        ),
+    )
 }
 
 @Composable
@@ -714,7 +775,9 @@ private fun StepperButton(
 }
 
 /**
- * Full Reader Settings Screen ("Все настройки") with all 20 controls + 10x10 custom color scheme!
+ * Full Reader Settings Screen ("Все настройки") styled in Material 3 Expressive
+ * (app Light/Dark/E-Ink tonal hierarchy) with a live miniature book-page preview card
+ * that renders the active ReaderPalette (including Sepia) and typography in real time.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -728,11 +791,15 @@ fun FullReaderSettingsOverlay(
     onClose: () -> Unit,
     resolveFontFamily: ((String) -> FontFamily)? = null,
 ) {
+    val colors = FolioTheme.colors
     var showResetConfirm by remember { mutableStateOf(false) }
 
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
+            containerColor = colors.expressiveCardContainer,
+            titleContentColor = colors.contentPrimary,
+            textContentColor = colors.contentSecondary,
             title = { Text(text = stringResource(R.string.confirm_reset_settings_title)) },
             text = { Text(text = stringResource(R.string.confirm_reset_settings_body)) },
             confirmButton = {
@@ -742,12 +809,19 @@ fun FullReaderSettingsOverlay(
                         showResetConfirm = false
                     },
                 ) {
-                    Text(text = stringResource(R.string.action_reset), color = palette.brandOrange)
+                    Text(
+                        text = stringResource(R.string.action_reset),
+                        color = colors.errorDanger,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = colors.contentPrimary,
+                    )
                 }
             },
         )
@@ -756,320 +830,994 @@ fun FullReaderSettingsOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.overlayChromeSurface)
+            .background(colors.expressiveSettingsCanvas)
+            .pointerInput(Unit) { detectTapGestures { } }
             .statusBarsPadding()
             .navigationBarsPadding(),
+    ) {
+        // M3 Expressive Top Bar
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 8.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (colors.isEink) {
+                            Modifier.border(1.dp, colors.borderOutline, CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .background(colors.expressiveCardContainer)
+                    .clickable(onClick = onClose),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                    tint = colors.contentPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.full_settings_title),
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.contentPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isTwoPaneLandscape = maxWidth >= 640.dp
+            val pinPreviewTop = !isTwoPaneLandscape && maxHeight >= 580.dp
+
+            if (isTwoPaneLandscape) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .padding(top = 4.dp, bottom = 16.dp),
+                    ) {
+                        ReaderLivePreviewCard(
+                            palette = palette,
+                            settings = settings,
+                            resolveFontFamily = resolveFontFamily,
+                        )
+                    }
+                    FullReaderSettingsScrollContent(
+                        palette = palette,
+                        settings = settings,
+                        availableFonts = availableFonts,
+                        resolveFontFamily = resolveFontFamily,
+                        includeInlinePreview = false,
+                        onUpdateSettings = onUpdateSettings,
+                        onImportCustomFont = onImportCustomFont,
+                        onRequestReset = { showResetConfirm = true },
+                        modifier = Modifier.weight(0.58f),
+                    )
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (pinPreviewTop) {
+                        ReaderLivePreviewCard(
+                            palette = palette,
+                            settings = settings,
+                            resolveFontFamily = resolveFontFamily,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                        )
+                    }
+                    FullReaderSettingsScrollContent(
+                        palette = palette,
+                        settings = settings,
+                        availableFonts = availableFonts,
+                        resolveFontFamily = resolveFontFamily,
+                        includeInlinePreview = !pinPreviewTop,
+                        onUpdateSettings = onUpdateSettings,
+                        onImportCustomFont = onImportCustomFont,
+                        onRequestReset = { showResetConfirm = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Hero M3 Expressive container (28dp CornerExtraLarge outer, 12dp padding -> 16dp CornerLarge optical nested page)
+ * rendering the actual reader page background (e.g. Sepia #F9F2E2), running header, justified/hyphenated sample
+ * text, 2-column mode, and bottom micro-progress bar live.
+ */
+@Composable
+private fun ReaderLivePreviewCard(
+    palette: ReaderPalette,
+    settings: ReaderSettings,
+    resolveFontFamily: ((String) -> FontFamily)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FolioTheme.colors
+    val outerShape = RoundedCornerShape(28.dp)
+    val innerPageShape = RoundedCornerShape(16.dp)
+    val formattedSpacing = "${(settings.lineSpacingMultiplier * 10).roundToInt() / 10f}"
+    val bookFont = resolveFontFamily?.invoke(settings.fontFamily) ?: FontFamily.Serif
+    val sampleText = stringResource(R.string.settings_preview_sample_text)
+    val previewFontSp = settings.fontSizeSp.coerceIn(12, 26)
+    val previewLineHeightSp = (previewFontSp * settings.lineSpacingMultiplier).sp
+    val previewHorizPad = (settings.sideMarginDp * 0.55f).coerceIn(6f, 26f).dp
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(outerShape)
+            .border(
+                width = 1.dp,
+                color = if (colors.isEink) colors.borderOutline else colors.borderOutline.copy(alpha = 0.65f),
+                shape = outerShape,
+            )
+            .background(colors.expressiveCardContainer)
+            .padding(12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
                 .padding(horizontal = 4.dp),
         ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = palette.overlayPrimaryText)
-            }
             Text(
-                text = stringResource(R.string.full_settings_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.overlayPrimaryText,
+                text = stringResource(R.string.settings_preview_label),
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.contentSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-        }
-        HorizontalDivider(color = palette.divider)
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-        ) {
-            // Section 1: Colors & Brightness + 10x10 Custom Palette
-            SettingsGroupHeader(stringResource(R.string.settings_section_colors), palette)
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    ReaderThemePreset.SYSTEM to R.string.theme_as_system,
-                    ReaderThemePreset.LIGHT to R.string.theme_white,
-                    ReaderThemePreset.SEPIA to R.string.theme_sepia,
-                    ReaderThemePreset.GREY to R.string.theme_grey,
-                    ReaderThemePreset.DARK to R.string.theme_black,
-                    ReaderThemePreset.CUSTOM to R.string.theme_custom,
-                ).forEach { (preset, labelRes) ->
-                    FilterChip(
-                        selected = settings.theme == preset,
-                        onClick = { onUpdateSettings { it.copy(theme = preset) } },
-                        label = { Text(text = stringResource(labelRes)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            if (settings.theme == ReaderThemePreset.CUSTOM) {
-                Text(
-                    text = stringResource(R.string.settings_custom_bg_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.overlayPrimaryText,
-                )
-                SwatchRow10(
-                    swatches = FolioCustomSwatches.backgrounds,
-                    selectedIndex = settings.customBgIndex,
-                    accent = palette.brandOrange,
-                    onSelect = { idx -> onUpdateSettings { it.copy(customBgIndex = idx) } },
-                )
-
-                Text(
-                    text = stringResource(R.string.settings_custom_fg_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.overlayPrimaryText,
-                )
-                SwatchRow10(
-                    swatches = FolioCustomSwatches.fontColors,
-                    selectedIndex = settings.customFontColorIndex,
-                    accent = palette.brandOrange,
-                    onSelect = { idx -> onUpdateSettings { it.copy(customFontColorIndex = idx) } },
-                )
-            }
-
-            // Section 2: Text & Layout
-            HorizontalDivider(color = palette.divider)
-            SettingsGroupHeader(stringResource(R.string.settings_section_text), palette)
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                availableFonts.forEach { family ->
-                    FilterChip(
-                        selected = settings.fontFamily == family,
-                        onClick = { onUpdateSettings { it.copy(fontFamily = family) } },
-                        label = {
-                            Text(
-                                text = family,
-                                fontFamily = resolveFontFamily?.invoke(family),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            TextButton(onClick = onImportCustomFont) {
-                Text(text = stringResource(R.string.profile_custom_fonts_row), color = palette.brandOrange)
-            }
-
-            // Line spacing 1.0x .. 2.0x
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_line_spacing),
-                    color = palette.overlayPrimaryText,
-                    modifier = Modifier.weight(1f),
-                )
-                StepperButton(
-                    icon = Icons.Filled.Remove,
-                    contentDesc = stringResource(R.string.cd_decrease),
-                    fill = palette.stepperFill,
-                    tint = palette.overlayPrimaryText,
-                    onClick = {
-                        onUpdateSettings {
-                            val next = ((it.lineSpacingMultiplier * 10).roundToInt() - 1).coerceAtLeast(10) / 10f
-                            it.copy(lineSpacingMultiplier = next)
-                        }
-                    },
-                )
-                Text(
-                    text = "${(settings.lineSpacingMultiplier * 10).roundToInt() / 10f}×",
-                    color = palette.overlayPrimaryText,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                StepperButton(
-                    icon = Icons.Filled.Add,
-                    contentDesc = stringResource(R.string.cd_increase),
-                    fill = palette.stepperFill,
-                    tint = palette.overlayPrimaryText,
-                    onClick = {
-                        onUpdateSettings {
-                            val next = ((it.lineSpacingMultiplier * 10).roundToInt() + 1).coerceAtMost(20) / 10f
-                            it.copy(lineSpacingMultiplier = next)
-                        }
-                    },
-                )
-            }
-
-            // Side margins
-            Text(text = stringResource(R.string.settings_side_margins), color = palette.overlayPrimaryText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    SideMarginPreset.NARROW to R.string.margin_narrow,
-                    SideMarginPreset.STANDARD to R.string.margin_standard,
-                    SideMarginPreset.WIDE to R.string.margin_wide,
-                    SideMarginPreset.EXTRA_WIDE to R.string.margin_extra_wide,
-                ).forEach { (mPreset, resId) ->
-                    FilterChip(
-                        selected = SideMarginPreset.fromDp(settings.sideMarginDp) == mPreset,
-                        onClick = { onUpdateSettings { it.copy(sideMarginDp = mPreset.dp) } },
-                        label = { Text(text = stringResource(resId)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            SettingsSwitchRow(stringResource(R.string.settings_justified), settings.justified, palette) { v ->
-                onUpdateSettings { it.copy(justified = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_hyphenation), settings.hyphenation, palette) { v ->
-                onUpdateSettings { it.copy(hyphenation = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_two_columns), settings.twoColumns, palette) { v ->
-                onUpdateSettings { it.copy(twoColumns = v) }
-            }
-
-            // Section 3: Reading Controls
-            HorizontalDivider(color = palette.divider)
-            SettingsGroupHeader(stringResource(R.string.settings_section_controls), palette)
-
-            Text(text = stringResource(R.string.settings_orientation), color = palette.overlayPrimaryText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    ScreenOrientationMode.AUTO to R.string.orientation_auto,
-                    ScreenOrientationMode.PORTRAIT to R.string.orientation_portrait,
-                    ScreenOrientationMode.LANDSCAPE to R.string.orientation_landscape,
-                ).forEach { (mode, resId) ->
-                    FilterChip(
-                        selected = settings.orientation == mode,
-                        onClick = { onUpdateSettings { it.copy(orientation = mode) } },
-                        label = { Text(text = stringResource(resId)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            Text(text = stringResource(R.string.settings_page_turn_mode), color = palette.overlayPrimaryText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    PageTurnMode.TAP_AND_SWIPE to R.string.turn_tap_and_swipe,
-                    PageTurnMode.TAP_ONLY to R.string.turn_tap_only,
-                    PageTurnMode.SWIPE_ONLY to R.string.turn_swipe_only,
-                ).forEach { (mode, resId) ->
-                    FilterChip(
-                        selected = settings.pageTurnMode == mode,
-                        onClick = { onUpdateSettings { it.copy(pageTurnMode = mode) } },
-                        label = { Text(text = stringResource(resId)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            Text(text = stringResource(R.string.settings_page_animation), color = palette.overlayPrimaryText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    PageAnimationMode.SLIDE to R.string.anim_slide,
-                    PageAnimationMode.CURL to R.string.anim_curl,
-                    PageAnimationMode.NONE to R.string.anim_none,
-                ).forEach { (anim, resId) ->
-                    FilterChip(
-                        selected = settings.pageAnimation == anim,
-                        onClick = { onUpdateSettings { it.copy(pageAnimation = anim) } },
-                        label = { Text(text = stringResource(resId)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.brandOrange.copy(alpha = 0.18f),
-                            selectedLabelColor = palette.brandOrange,
-                        ),
-                    )
-                }
-            }
-
-            SettingsSwitchRow(stringResource(R.string.settings_invert_tap_zones), settings.invertTapZones, palette) { v ->
-                onUpdateSettings { it.copy(invertTapZones = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_volume_keys), settings.volumeKeyPaging, palette) { v ->
-                onUpdateSettings { it.copy(volumeKeyPaging = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_brightness_gesture), settings.brightnessGesture, palette) { v ->
-                onUpdateSettings { it.copy(brightnessGesture = v) }
-            }
-
-            // Section 4: Show on Page
-            HorizontalDivider(color = palette.divider)
-            SettingsGroupHeader(stringResource(R.string.settings_section_page_chrome), palette)
-
-            SettingsSwitchRow(stringResource(R.string.settings_show_status_bar), settings.showStatusBar, palette) { v ->
-                onUpdateSettings { it.copy(showStatusBar = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_show_book_title), settings.showBookTitle, palette) { v ->
-                onUpdateSettings { it.copy(showBookTitle = v) }
-            }
-            SettingsSwitchRow(stringResource(R.string.settings_show_progress_bar), settings.showProgressBar, palette) { v ->
-                onUpdateSettings { it.copy(showProgressBar = v) }
-            }
-
-            HorizontalDivider(color = palette.divider)
-            TextButton(
-                onClick = { showResetConfirm = true },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.expressiveControlFill)
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.settings_reset_all),
-                    color = palette.brandOrange,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "${settings.fontFamily} • " + stringResource(
+                        R.string.settings_preview_meta,
+                        settings.fontSizeSp,
+                        formattedSpacing,
+                    ),
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.contentPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Nested live book page surface (uses active ReaderPalette: Sepia / Light / Grey / Dark / Custom)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(innerPageShape)
+                .border(1.dp, palette.divider, innerPageShape)
+                .background(palette.pageBackground),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = previewHorizPad,
+                        end = previewHorizPad,
+                        top = 10.dp,
+                        bottom = 10.dp,
+                    ),
+            ) {
+                AnimatedVisibility(visible = settings.showBookTitle) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_preview_book_title),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = palette.runningHeader,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.reader_pages_left_chapter, 4),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = palette.runningHeader,
+                        )
+                    }
+                }
+
+                val sampleStyle = TextStyle(
+                    fontFamily = bookFont,
+                    fontSize = previewFontSp.sp,
+                    lineHeight = previewLineHeightSp,
+                    color = palette.bodyText,
+                    textAlign = if (settings.justified) TextAlign.Justify else TextAlign.Start,
+                    textIndent = TextIndent(firstLine = (previewFontSp * 0.85f).sp),
+                    hyphens = if (settings.hyphenation) Hyphens.Auto else Hyphens.None,
+                    lineBreak = LineBreak.Paragraph,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                )
+
+                if (settings.twoColumns) {
+                    val splitAt = sampleText.indexOf(' ', sampleText.length / 2).takeIf { it > 0 } ?: (sampleText.length / 2)
+                    val colLeft = sampleText.substring(0, splitAt).trim()
+                    val colRight = sampleText.substring(splitAt).trim()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = colLeft,
+                            style = sampleStyle,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = colRight,
+                            style = sampleStyle.copy(textIndent = TextIndent.None),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = sampleText,
+                        style = sampleStyle,
+                        maxLines = if (previewFontSp >= 22) 3 else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (settings.showProgressBar) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(palette.divider),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.42f)
+                            .fillMaxHeight()
+                            .background(palette.runningHeader),
+                    )
+                }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsGroupHeader(title: String, palette: ReaderPalette) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = palette.brandOrange,
-    )
+private fun FullReaderSettingsScrollContent(
+    palette: ReaderPalette,
+    settings: ReaderSettings,
+    availableFonts: List<String>,
+    resolveFontFamily: ((String) -> FontFamily)?,
+    includeInlinePreview: Boolean,
+    onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onImportCustomFont: () -> Unit,
+    onRequestReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FolioTheme.colors
+    var showFontSheet by remember { mutableStateOf(false) }
+
+    if (showFontSheet) {
+        ReaderFontPickerBottomSheet(
+            availableFonts = availableFonts,
+            selectedFont = settings.fontFamily,
+            resolveFontFamily = resolveFontFamily,
+            onSelectFont = { family ->
+                onUpdateSettings { it.copy(fontFamily = family) }
+                showFontSheet = false
+            },
+            onImportCustomFont = {
+                showFontSheet = false
+                onImportCustomFont()
+            },
+            onDismiss = { showFontSheet = false },
+        )
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+    ) {
+        if (includeInlinePreview) {
+            ReaderLivePreviewCard(
+                palette = palette,
+                settings = settings,
+                resolveFontFamily = resolveFontFamily,
+            )
+        }
+
+        // Section 1: Colors & Brightness + 10x10 Custom Swatches
+        ExpressiveSectionHeader(stringResource(R.string.settings_section_colors))
+        val colorSegmentCount = if (settings.theme == ReaderThemePreset.CUSTOM) 4 else 3
+        ExpressiveSettingsGroup {
+            // Segment 0: Screen brightness slider
+            ExpressiveCardSegment(index = 0, count = colorSegmentCount) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.WbSunny,
+                            contentDescription = null,
+                            tint = if (colors.isEink) colors.actionPrimary else colors.brandAccent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.settings_brightness_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.contentPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.brightness_percent,
+                                (settings.customBrightness * 100).roundToInt(),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (settings.useSystemBrightness) colors.contentTertiary else colors.actionPrimary,
+                        )
+                    }
+                    Slider(
+                        value = settings.customBrightness,
+                        onValueChange = { value ->
+                            onUpdateSettings {
+                                it.copy(useSystemBrightness = false, customBrightness = value.coerceIn(0.02f, 1f))
+                            }
+                        },
+                        valueRange = 0.02f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = if (colors.isEink) colors.actionPrimary else colors.brandAccent,
+                            activeTrackColor = if (colors.isEink) colors.actionPrimary else colors.brandAccent,
+                            inactiveTrackColor = colors.expressiveControlFill,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Segment 1: Use system brightness toggle
+            ExpressiveSwitchSegment(
+                index = 1,
+                count = colorSegmentCount,
+                label = stringResource(R.string.settings_use_system_brightness),
+                checked = settings.useSystemBrightness,
+                onCheckedChange = { checked -> onUpdateSettings { it.copy(useSystemBrightness = checked) } },
+            )
+
+            // Segment 2: Page color theme 3x2 visual paper-card grid
+            ExpressiveCardSegment(index = 2, count = colorSegmentCount) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_theme_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.contentSecondary,
+                    )
+                    val customBg = Color(FolioCustomSwatches.backgrounds.getOrElse(settings.customBgIndex) { 0xFFF0EAD9L })
+                    val customFg = Color(FolioCustomSwatches.fontColors.getOrElse(settings.customFontColorIndex) { 0xFF000000L })
+                    ExpressiveThemeCardGrid(
+                        options = listOf(
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.SYSTEM,
+                                label = stringResource(R.string.app_theme_system_short),
+                                paperBackground = colors.expressiveControlFill,
+                                paperForeground = colors.contentPrimary,
+                                badgeIcon = Icons.Filled.BrightnessAuto,
+                            ),
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.LIGHT,
+                                label = stringResource(R.string.theme_white),
+                                paperBackground = Color(0xFFFFFFFF),
+                                paperForeground = Color(0xFF13192E),
+                            ),
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.SEPIA,
+                                label = stringResource(R.string.theme_sepia),
+                                paperBackground = Color(0xFFF9F2E2),
+                                paperForeground = Color(0xFF54381E),
+                            ),
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.GREY,
+                                label = stringResource(R.string.theme_grey),
+                                paperBackground = Color(0xFF4A4A4C),
+                                paperForeground = Color(0xFFECECEC),
+                            ),
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.DARK,
+                                label = stringResource(R.string.theme_black),
+                                paperBackground = Color(0xFF000000),
+                                paperForeground = Color(0xFFE2E4EA),
+                            ),
+                            ExpressiveThemeCardOption(
+                                value = ReaderThemePreset.CUSTOM,
+                                label = stringResource(R.string.theme_custom_short),
+                                paperBackground = customBg,
+                                paperForeground = customFg,
+                                badgeIcon = Icons.Filled.Palette,
+                            ),
+                        ),
+                        selectedValue = settings.theme,
+                        specimenText = stringResource(R.string.font_picker_badge_aa),
+                        onSelect = { preset -> onUpdateSettings { it.copy(theme = preset) } },
+                    )
+                }
+            }
+
+            // Optional Segment 3: Custom 10x10 Swatches
+            if (settings.theme == ReaderThemePreset.CUSTOM) {
+                ExpressiveCardSegment(index = 3, count = colorSegmentCount) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_custom_bg_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.contentSecondary,
+                        )
+                        SwatchRow10(
+                            swatches = FolioCustomSwatches.backgrounds,
+                            selectedIndex = settings.customBgIndex,
+                            accent = if (colors.isEink) colors.actionPrimary else colors.brandAccent,
+                            isEink = colors.isEink,
+                            onSelect = { idx -> onUpdateSettings { it.copy(customBgIndex = idx) } },
+                        )
+
+                        Spacer(Modifier.height(2.dp))
+
+                        Text(
+                            text = stringResource(R.string.settings_custom_fg_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.contentSecondary,
+                        )
+                        SwatchRow10(
+                            swatches = FolioCustomSwatches.fontColors,
+                            selectedIndex = settings.customFontColorIndex,
+                            accent = if (colors.isEink) colors.actionPrimary else colors.brandAccent,
+                            isEink = colors.isEink,
+                            onSelect = { idx -> onUpdateSettings { it.copy(customFontColorIndex = idx) } },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Section 2: Text & Layout (7 segments — font import lives right inside the Font Picker sheet too)
+        ExpressiveSectionHeader(stringResource(R.string.settings_section_text))
+        val textSegmentCount = 7
+        ExpressiveSettingsGroup {
+            // Segment 0: Expressive Font Picker row -> opens Modal Bottom Sheet with live font specimens
+            ExpressiveFontPickerSegment(
+                index = 0,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_font_family),
+                selectedFontName = settings.fontFamily,
+                selectedFontFamily = resolveFontFamily?.invoke(settings.fontFamily),
+                specimenBadge = stringResource(R.string.font_picker_badge_aa),
+                onClick = { showFontSheet = true },
+            )
+
+            // Segment 1: Font size 12..36 sp
+            ExpressiveStepperSegment(
+                index = 1,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_font_size),
+                valueText = settings.fontSizeSp.toString(),
+                decreaseContentDesc = stringResource(R.string.cd_decrease),
+                increaseContentDesc = stringResource(R.string.cd_increase),
+                onDecrease = {
+                    onUpdateSettings { it.copy(fontSizeSp = (it.fontSizeSp - 1).coerceAtLeast(12)) }
+                },
+                onIncrease = {
+                    onUpdateSettings { it.copy(fontSizeSp = (it.fontSizeSp + 1).coerceAtMost(36)) }
+                },
+            )
+
+            // Segment 2: Line spacing 1.0x .. 2.0x
+            ExpressiveStepperSegment(
+                index = 2,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_line_spacing),
+                valueText = "${(settings.lineSpacingMultiplier * 10).roundToInt() / 10f}×",
+                decreaseContentDesc = stringResource(R.string.cd_decrease),
+                increaseContentDesc = stringResource(R.string.cd_increase),
+                onDecrease = {
+                    onUpdateSettings {
+                        val next = ((it.lineSpacingMultiplier * 10).roundToInt() - 1).coerceAtLeast(10) / 10f
+                        it.copy(lineSpacingMultiplier = next)
+                    }
+                },
+                onIncrease = {
+                    onUpdateSettings {
+                        val next = ((it.lineSpacingMultiplier * 10).roundToInt() + 1).coerceAtMost(20) / 10f
+                        it.copy(lineSpacingMultiplier = next)
+                    }
+                },
+            )
+
+            // Segment 3: Side margins — M3 Expressive Connected Button Group
+            ExpressiveCardSegment(index = 3, count = textSegmentCount) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_side_margins),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.contentSecondary,
+                    )
+                    ExpressiveConnectedButtonGroup(
+                        options = listOf(
+                            ExpressiveConnectedOption(SideMarginPreset.NARROW, stringResource(R.string.margin_narrow)),
+                            ExpressiveConnectedOption(SideMarginPreset.STANDARD, stringResource(R.string.margin_standard)),
+                            ExpressiveConnectedOption(SideMarginPreset.WIDE, stringResource(R.string.margin_wide)),
+                            ExpressiveConnectedOption(SideMarginPreset.EXTRA_WIDE, stringResource(R.string.margin_extra_wide)),
+                        ),
+                        selectedValue = SideMarginPreset.fromDp(settings.sideMarginDp),
+                        onSelect = { mPreset -> onUpdateSettings { it.copy(sideMarginDp = mPreset.dp) } },
+                    )
+                }
+            }
+
+            // Segments 4..6: Layout switches
+            ExpressiveSwitchSegment(
+                index = 4,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_justified),
+                checked = settings.justified,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(justified = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 5,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_hyphenation),
+                checked = settings.hyphenation,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(hyphenation = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 6,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_two_columns),
+                checked = settings.twoColumns,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(twoColumns = v) } },
+            )
+        }
+
+        // Section 3: Reading Controls (7 segments)
+        ExpressiveSectionHeader(stringResource(R.string.settings_section_controls))
+        val controlsSegmentCount = 7
+        ExpressiveSettingsGroup {
+            ExpressiveCardSegment(index = 0, count = controlsSegmentCount) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_orientation),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.contentSecondary,
+                    )
+                    ExpressiveConnectedButtonGroup(
+                        options = listOf(
+                            ExpressiveConnectedOption(
+                                ScreenOrientationMode.AUTO,
+                                stringResource(R.string.orientation_auto_short),
+                                Icons.Filled.ScreenRotation,
+                            ),
+                            ExpressiveConnectedOption(
+                                ScreenOrientationMode.PORTRAIT,
+                                stringResource(R.string.orientation_portrait_short),
+                                Icons.Filled.StayCurrentPortrait,
+                            ),
+                            ExpressiveConnectedOption(
+                                ScreenOrientationMode.LANDSCAPE,
+                                stringResource(R.string.orientation_landscape_short),
+                                Icons.Filled.StayCurrentLandscape,
+                            ),
+                        ),
+                        selectedValue = settings.orientation,
+                        onSelect = { mode -> onUpdateSettings { it.copy(orientation = mode) } },
+                    )
+                }
+            }
+
+            ExpressiveSwitchSegment(
+                index = 1,
+                count = controlsSegmentCount,
+                label = stringResource(R.string.settings_vertical_scroll),
+                checked = settings.verticalScroll,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(verticalScroll = v) } },
+            )
+
+            ExpressiveCardSegment(index = 2, count = controlsSegmentCount) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_page_turn_mode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.contentSecondary,
+                    )
+                    ExpressiveConnectedButtonGroup(
+                        options = listOf(
+                            ExpressiveConnectedOption(
+                                PageTurnMode.TAP_AND_SWIPE,
+                                stringResource(R.string.turn_tap_and_swipe_short),
+                            ),
+                            ExpressiveConnectedOption(
+                                PageTurnMode.TAP_ONLY,
+                                stringResource(R.string.turn_tap_only_short),
+                            ),
+                            ExpressiveConnectedOption(
+                                PageTurnMode.SWIPE_ONLY,
+                                stringResource(R.string.turn_swipe_only_short),
+                            ),
+                        ),
+                        selectedValue = settings.pageTurnMode,
+                        onSelect = { mode -> onUpdateSettings { it.copy(pageTurnMode = mode) } },
+                    )
+                }
+            }
+
+            ExpressiveCardSegment(index = 3, count = controlsSegmentCount) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_page_animation),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.contentSecondary,
+                    )
+                    ExpressiveConnectedButtonGroup(
+                        options = listOf(
+                            ExpressiveConnectedOption(
+                                PageAnimationMode.SLIDE,
+                                stringResource(R.string.anim_slide),
+                                Icons.Filled.SwapHoriz,
+                            ),
+                            ExpressiveConnectedOption(
+                                PageAnimationMode.CURL,
+                                stringResource(R.string.anim_curl),
+                                Icons.Filled.AutoStories,
+                            ),
+                            ExpressiveConnectedOption(
+                                PageAnimationMode.NONE,
+                                stringResource(R.string.anim_none_short),
+                                Icons.Filled.Block,
+                            ),
+                        ),
+                        selectedValue = settings.pageAnimation,
+                        onSelect = { anim -> onUpdateSettings { it.copy(pageAnimation = anim) } },
+                    )
+                }
+            }
+
+            ExpressiveSwitchSegment(
+                index = 4,
+                count = controlsSegmentCount,
+                label = stringResource(R.string.settings_invert_tap_zones),
+                checked = settings.invertTapZones,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(invertTapZones = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 5,
+                count = controlsSegmentCount,
+                label = stringResource(R.string.settings_volume_keys),
+                checked = settings.volumeKeyPaging,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(volumeKeyPaging = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 6,
+                count = controlsSegmentCount,
+                label = stringResource(R.string.settings_brightness_gesture),
+                checked = settings.brightnessGesture,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(brightnessGesture = v) } },
+            )
+        }
+
+        // Section 4: Show on Page (3 segments)
+        ExpressiveSectionHeader(stringResource(R.string.settings_section_page_chrome))
+        ExpressiveSettingsGroup {
+            ExpressiveSwitchSegment(
+                index = 0,
+                count = 3,
+                label = stringResource(R.string.settings_show_status_bar),
+                checked = settings.showStatusBar,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(showStatusBar = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 1,
+                count = 3,
+                label = stringResource(R.string.settings_show_book_title),
+                checked = settings.showBookTitle,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(showBookTitle = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 2,
+                count = 3,
+                label = stringResource(R.string.settings_show_progress_bar),
+                checked = settings.showProgressBar,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(showProgressBar = v) } },
+            )
+        }
+
+        // Expressive Reset Pill Button
+        Spacer(Modifier.height(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .then(
+                    if (colors.isEink) {
+                        Modifier.border(1.dp, colors.borderOutline, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .background(colors.expressiveCardContainer)
+                .clickable(onClick = onRequestReset)
+                .padding(horizontal = 22.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                tint = colors.errorDanger,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.settings_reset_all),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.errorDanger,
+            )
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSwitchRow(
-    label: String,
-    checked: Boolean,
-    palette: ReaderPalette,
-    onToggle: (Boolean) -> Unit,
+private fun ReaderFontPickerBottomSheet(
+    availableFonts: List<String>,
+    selectedFont: String,
+    resolveFontFamily: ((String) -> FontFamily)?,
+    onSelectFont: (String) -> Unit,
+    onImportCustomFont: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable { onToggle(!checked) },
+    val colors = FolioTheme.colors
+    val sampleLine = stringResource(R.string.font_picker_sample)
+    val accent = if (colors.isEink) colors.actionPrimary else colors.brandAccent
+
+    FolioModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.expressiveSettingsCanvas,
+        isDarkSurface = colors.isDark,
     ) {
-        Text(
-            text = label,
-            fontSize = 15.sp,
-            color = palette.overlayPrimaryText,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.brandOrange,
-                checkedTrackColor = palette.brandOrange.copy(alpha = 0.35f),
-            ),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_font_family),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.contentPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.expressiveControlFill)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = availableFonts.size.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.contentSecondary,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(if (colors.isEink) 8.dp else 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+            ) {
+                itemsIndexed(availableFonts, key = { _, name -> name }) { idx, family ->
+                    val isSelected = family == selectedFont
+                    val ff = resolveFontFamily?.invoke(family)
+                    ExpressiveCardSegment(
+                        index = idx,
+                        count = availableFonts.size,
+                        onClick = { onSelectFont(family) },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected && !colors.isEink) {
+                                        colors.actionSecondaryFill.copy(alpha = if (colors.isDark) 0.55f else 0.7f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = family,
+                                    fontFamily = ff,
+                                    fontSize = 16.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) accent else colors.contentPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = sampleLine,
+                                    fontFamily = ff,
+                                    fontSize = 14.sp,
+                                    lineHeight = 19.sp,
+                                    color = colors.contentSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, colors.controlOutline, CircleShape),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (colors.isEink) {
+                            Modifier.border(1.dp, colors.borderOutline, CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .background(colors.actionSecondaryFill)
+                    .clickable(onClick = onImportCustomFont)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.FontDownload,
+                    contentDescription = null,
+                    tint = if (colors.isDark) colors.contentPrimary else colors.actionPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.profile_custom_fonts_row),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (colors.isDark) colors.contentPrimary else colors.actionPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }
 
@@ -1079,6 +1827,7 @@ private fun SwatchRow10(
     swatches: List<Long>,
     selectedIndex: Int,
     accent: Color,
+    isEink: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     FlowRow(
@@ -1087,16 +1836,25 @@ private fun SwatchRow10(
     ) {
         swatches.forEachIndexed { idx, hex ->
             val selected = idx == selectedIndex
+            val swatchColor = Color(hex)
+            val cornerRadius by animateDpAsState(
+                targetValue = if (selected) 12.dp else 24.dp,
+                animationSpec = if (isEink) snap<androidx.compose.ui.unit.Dp>() else spring(dampingRatio = 0.6f, stiffness = 800f),
+                label = "swatchShapeMorph",
+            )
+            val shape = RoundedCornerShape(cornerRadius)
+            val lum = swatchColor.red * 0.299f + swatchColor.green * 0.587f + swatchColor.blue * 0.114f
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color(hex))
+                    .size(48.dp)
+                    .padding(2.dp)
+                    .clip(shape)
+                    .background(swatchColor)
                     .border(
                         width = if (selected) 2.5.dp else 1.dp,
                         color = if (selected) accent else Color(0x55888888),
-                        shape = CircleShape,
+                        shape = shape,
                     )
                     .clickable { onSelect(idx) },
             ) {
@@ -1104,7 +1862,7 @@ private fun SwatchRow10(
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        tint = accent,
+                        tint = if (lum > 0.55f) Color(0xFF13192E) else Color.White,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -2048,6 +2806,38 @@ private fun TocOverlayPreview() {
             onEditQuote = {},
             onDeleteQuote = {},
             onExportQuotes = {},
+            onClose = {},
+        )
+    }
+}
+
+@Preview(name = "FullReaderSettings Light RU (Sepia Page)", showBackground = true, widthDp = 390, heightDp = 844, locale = "ru")
+@Composable
+private fun FullReaderSettingsLightPreview() {
+    FolioAppTheme(themeMode = AppThemeMode.LIGHT) {
+        FullReaderSettingsOverlay(
+            palette = ReaderPalettes.Sepia,
+            settings = ReaderSettings(),
+            availableFonts = FolioCustomSwatches.bundledFontFamilies.take(6),
+            onUpdateSettings = {},
+            onImportCustomFont = {},
+            onResetSettings = {},
+            onClose = {},
+        )
+    }
+}
+
+@Preview(name = "FullReaderSettings Dark EN (Sepia Page)", showBackground = true, widthDp = 390, heightDp = 844, locale = "en")
+@Composable
+private fun FullReaderSettingsDarkPreview() {
+    FolioAppTheme(themeMode = AppThemeMode.DARK) {
+        FullReaderSettingsOverlay(
+            palette = ReaderPalettes.Sepia,
+            settings = ReaderSettings(),
+            availableFonts = FolioCustomSwatches.bundledFontFamilies.take(6),
+            onUpdateSettings = {},
+            onImportCustomFont = {},
+            onResetSettings = {},
             onClose = {},
         )
     }

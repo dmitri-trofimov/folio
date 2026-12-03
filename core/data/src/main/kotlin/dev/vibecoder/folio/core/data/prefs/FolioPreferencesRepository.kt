@@ -26,6 +26,7 @@ data class AppPreferencesState(
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val activeBookId: String? = null,
+    val lastScreenWasReader: Boolean = false,
     val readerSettings: ReaderSettings = ReaderSettings(),
     val readingGoal: ReadingGoalConfig = ReadingGoalConfig(),
 )
@@ -36,6 +37,7 @@ class FolioPreferencesRepository(private val context: Context) {
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val ACTIVE_BOOK_ID = stringPreferencesKey("active_book_id")
+        val LAST_SCREEN_WAS_READER = booleanPreferencesKey("last_screen_was_reader")
 
         val READER_THEME = stringPreferencesKey("reader_theme")
         val CUSTOM_BG_INDEX = intPreferencesKey("custom_bg_index")
@@ -70,6 +72,7 @@ class FolioPreferencesRepository(private val context: Context) {
             appThemeMode = enumOrDefault(prefs[Keys.APP_THEME_MODE], AppThemeMode.SYSTEM),
             appLanguage = enumOrDefault(prefs[Keys.APP_LANGUAGE], AppLanguage.SYSTEM),
             activeBookId = prefs[Keys.ACTIVE_BOOK_ID],
+            lastScreenWasReader = prefs[Keys.LAST_SCREEN_WAS_READER] ?: false,
             readerSettings = ReaderSettings(
                 theme = enumOrDefault(prefs[Keys.READER_THEME], ReaderThemePreset.SEPIA),
                 customBgIndex = (prefs[Keys.CUSTOM_BG_INDEX] ?: 5).coerceIn(0, 9),
@@ -113,6 +116,12 @@ class FolioPreferencesRepository(private val context: Context) {
     suspend fun setActiveBookId(bookId: String?) {
         context.folioDataStore.edit { prefs ->
             if (bookId == null) prefs.remove(Keys.ACTIVE_BOOK_ID) else prefs[Keys.ACTIVE_BOOK_ID] = bookId
+        }
+    }
+
+    suspend fun setLastScreenWasReader(inReader: Boolean) {
+        context.folioDataStore.edit { prefs ->
+            prefs[Keys.LAST_SCREEN_WAS_READER] = inReader
         }
     }
 

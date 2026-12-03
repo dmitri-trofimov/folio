@@ -149,11 +149,14 @@
     <string name="lang_russian">Русский</string>
     <string name="profile_theme_label">App theme</string>
     <string name="app_theme_system">System</string>
+    <string name="app_theme_system_short">System</string>
     <string name="app_theme_light">Light</string>
     <string name="app_theme_dark">Dark</string>
     <string name="app_theme_eink">E-Ink High Contrast</string>
+    <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Import custom reader font (.ttf / .otf)</string>
-    <string name="profile_import_books_row">Import book files (.fb2, .fbz, .fb3)</string>
+    <string name="profile_import_books_row">Import book files (.fb2, .fb2.zip, .fbz, .fb3)</string>
+    <string name="profile_library_actions_title">Quotes &amp; Library</string>
 
     <!-- Reader Canvas & Overlays -->
     <string name="reader_pages_left_chapter">%1$d p. left</string>
@@ -177,12 +180,21 @@
     <string name="theme_black">Black</string>
     <string name="theme_as_system">System</string>
     <string name="theme_custom">Custom palette</string>
+    <string name="theme_custom_short">Custom</string>
+    <string name="font_picker_sample">The quick brown fox jumps over the lazy dog</string>
+    <string name="font_picker_badge_aa">Aa</string>
     <string name="settings_font_size">Font size</string>
     <string name="settings_font_family">Font</string>
     <string name="settings_vertical_scroll">Vertical scroll</string>
     <string name="settings_all_settings">All settings</string>
 
     <string name="full_settings_title">Reader Settings</string>
+    <string name="settings_preview_label">Page preview</string>
+    <string name="settings_preview_meta">%1$d sp • %2$s×</string>
+    <string name="settings_preview_book_title">Folio — Chapter 4</string>
+    <string name="settings_preview_sample_text">Good typography disappears into the story: balanced margins, steady rhythm, and comfortable contrast let your eyes glide effortlessly across every paragraph.</string>
+    <string name="settings_brightness_label">Screen brightness</string>
+    <string name="settings_theme_label">Page color theme</string>
     <string name="settings_section_colors">Colors &amp; Brightness</string>
     <string name="settings_custom_bg_label">Page background swatch</string>
     <string name="settings_custom_fg_label">Text color swatch</string>
@@ -199,16 +211,23 @@
     <string name="settings_section_controls">Reading Controls</string>
     <string name="settings_orientation">Orientation</string>
     <string name="orientation_auto">Auto</string>
+    <string name="orientation_auto_short">Auto</string>
     <string name="orientation_portrait">Portrait</string>
+    <string name="orientation_portrait_short">Portrait</string>
     <string name="orientation_landscape">Landscape</string>
+    <string name="orientation_landscape_short">Landscape</string>
     <string name="settings_page_turn_mode">Page turn input</string>
     <string name="turn_tap_and_swipe">Tap &amp; swipe</string>
+    <string name="turn_tap_and_swipe_short">Tap &amp; swipe</string>
     <string name="turn_tap_only">Tap only</string>
+    <string name="turn_tap_only_short">Tap</string>
     <string name="turn_swipe_only">Swipe only</string>
+    <string name="turn_swipe_only_short">Swipe</string>
     <string name="settings_page_animation">Page animation</string>
     <string name="anim_slide">Slide</string>
     <string name="anim_curl">Page curl</string>
     <string name="anim_none">Instant</string>
+    <string name="anim_none_short">None</string>
     <string name="settings_invert_tap_zones">Invert tap zones (left-handed)</string>
     <string name="settings_volume_keys">Use volume buttons to turn pages</string>
     <string name="settings_brightness_gesture">Left-edge brightness gesture</string>

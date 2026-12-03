@@ -18,6 +18,10 @@ class AppTokenAndOfflineContractTest {
         assertThat(FolioLightTokens.actionPrimary).isEqualTo(Color(0xFF262FAB))
         assertThat(FolioDarkTokens.actionPrimary).isEqualTo(Color(0xFF3D3DC7))
         assertThat(FolioLightTokens.actionSecondaryFill).isEqualTo(Color(0xFFEAEAF9))
+        assertThat(FolioLightTokens.expressiveSettingsCanvas).isEqualTo(Color(0xFFF3F4F9))
+        assertThat(FolioLightTokens.expressiveCardContainer).isEqualTo(Color(0xFFFFFFFF))
+        assertThat(FolioDarkTokens.expressiveSettingsCanvas).isEqualTo(Color(0xFF070E24))
+        assertThat(FolioDarkTokens.expressiveCardContainer).isEqualTo(Color(0xFF131C38))
         assertThat(FolioEinkTokens.isEink).isTrue()
 
         assertThat(ReaderPalettes.Sepia.pageBackground).isEqualTo(Color(0xFFF9F2E2))
