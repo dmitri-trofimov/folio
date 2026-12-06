@@ -322,4 +322,46 @@ class ReaderTypographyTest {
             ),
         ).isTrue()
     }
+
+    @Test
+    fun `EpigraphMetrics normalizeAuthor prepends em-dash without duplicating existing dashes and shifts spans by 2`() {
+        val rawText = "Автор (1978)[4]"
+        val noteStart = rawText.indexOf("[4]")
+        val raw = StyledText(
+            text = rawText,
+            spans = listOf(
+                InlineSpan(0, 5, SpanStyleType.ITALIC),
+                InlineSpan(noteStart, noteStart + 3, SpanStyleType.FOOTNOTE_REF, targetId = "n4"),
+            ),
+        )
+
+        val normalized = EpigraphMetrics.normalizeAuthor(raw)
+        assertThat(normalized.text).isEqualTo("—\u00A0Автор (1978)[4]")
+        assertThat(normalized.spans).hasSize(2)
+        assertThat(normalized.text.substring(normalized.spans[0].start, normalized.spans[0].end)).isEqualTo("Автор")
+        assertThat(normalized.text.substring(normalized.spans[1].start, normalized.spans[1].end)).isEqualTo("[4]")
+        assertThat(normalized.spans[1].start).isEqualTo(noteStart + 2)
+        assertThat(normalized.spans[1].end).isEqualTo(noteStart + 5)
+        assertThat(normalized.spans[1].targetId).isEqualTo("n4")
+
+        // Already prefixed with em-dash, en-dash, hyphen, or copyright sign -> untouched (no double dash)
+        val alreadyPrefixed = listOf(
+            "— А. С. Пушкин",
+            "– Из дневника",
+            "- Неизвестный автор",
+            "© Редакция",
+            "  — С пробелом в начале",
+        )
+        for (sample in alreadyPrefixed) {
+            val sp = InlineSpan(sample.length - 3, sample.length, SpanStyleType.BOLD)
+            val input = StyledText(sample, listOf(sp))
+            val out = EpigraphMetrics.normalizeAuthor(input)
+            assertThat(out).isEqualTo(input)
+        }
+
+        // Blank author stays untouched
+        assertThat(EpigraphMetrics.normalizeAuthor(StyledText("   "))).isEqualTo(StyledText("   "))
+        // Pixel inset parity
+        assertThat(EpigraphMetrics.horizontalInsetPx(2.625f)).isEqualTo(126)
+    }
 }

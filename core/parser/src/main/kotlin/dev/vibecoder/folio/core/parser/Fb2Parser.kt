@@ -9,6 +9,7 @@ import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseError
 import dev.vibecoder.folio.core.domain.BookParseResult
+import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.PoemStanza
@@ -512,7 +513,7 @@ class Fb2Parser(
                             paragraphs.addAll(cite.paragraphs)
                         }
                     }
-                    "text-author" -> author = parseInlineStyledText(parser, "text-author")
+                    "text-author" -> author = EpigraphMetrics.normalizeAuthor(parseInlineStyledText(parser, "text-author"))
                 }
             }
         }

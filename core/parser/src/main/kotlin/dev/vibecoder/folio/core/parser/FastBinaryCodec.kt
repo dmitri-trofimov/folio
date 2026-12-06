@@ -43,13 +43,13 @@ import java.nio.charset.StandardCharsets
  */
 object FastBinaryCodec {
     private const val MAGIC_DOM = 0x464C444D // "FLDM"
-    private const val VERSION_DOM = 4
+    private const val VERSION_DOM = 5
 
     private const val MAGIC_PAGINATED = 0x464C5047 // "FLPG"
-    private const val VERSION_PAGINATED = 13
+    private const val VERSION_PAGINATED = 14
 
     private const val MAGIC_SNAPSHOT = 0x464C5353 // "FLSS"
-    private const val VERSION_SNAPSHOT = 13
+    private const val VERSION_SNAPSHOT = 14
 
     private const val IO_BUFFER_BYTES = 64 * 1024
     private const val MAX_SAFE_STRING_BYTES = 32 * 1024 * 1024

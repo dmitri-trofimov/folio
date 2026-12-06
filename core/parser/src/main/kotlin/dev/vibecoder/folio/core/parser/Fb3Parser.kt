@@ -9,6 +9,7 @@ import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseError
 import dev.vibecoder.folio.core.domain.BookParseResult
+import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.PoemStanza
 import dev.vibecoder.folio.core.domain.StyledText
@@ -452,7 +453,10 @@ class Fb3Parser(
                     }
                     "epigraph" -> {
                         val paras = parseFb3ParagraphGroup(parser, "epigraph")
-                        if (paras.first.isNotEmpty()) blocks += BlockNode.EpigraphBlock(paras.first, paras.second)
+                        val normalizedAuthor = paras.second?.let(EpigraphMetrics::normalizeAuthor)
+                        if (paras.first.isNotEmpty() || normalizedAuthor?.text?.isNotBlank() == true) {
+                            blocks += BlockNode.EpigraphBlock(paras.first, normalizedAuthor)
+                        }
                     }
                     "blockquote", "cite" -> {
                         val tag = parser.localTag()

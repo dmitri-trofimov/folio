@@ -10,6 +10,7 @@ import dev.vibecoder.folio.core.domain.BookFormat
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseResult
+import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.PaginationConfig
 import dev.vibecoder.folio.core.domain.PageSliceKind
@@ -18,6 +19,7 @@ import dev.vibecoder.folio.core.domain.StyledText
 import dev.vibecoder.folio.core.domain.TocEntry
 import dev.vibecoder.folio.core.parser.BookParserEngine
 import dev.vibecoder.folio.core.parser.InBookSearchEngine
+import kotlin.math.roundToInt
 import org.junit.Test
 
 class ReflowPaginatorPropertyTest {
@@ -325,6 +327,7 @@ class ReflowPaginatorPropertyTest {
                 firstLineIndentSp: Float,
                 justifyLastLine: Boolean,
                 spans: List<InlineSpan>,
+                alignEnd: Boolean,
             ): List<MeasuredLine> {
                 val lineH = (explicitLineHeightPx ?: (fontSizePx * lineSpacingMultiplier).toInt()).coerceAtLeast(12)
                 val charW = fontSizePx * 0.54f
@@ -742,5 +745,174 @@ class ReflowPaginatorPropertyTest {
                 .that(page.slices.lastOrNull()?.kind)
                 .isNotEqualTo(PageSliceKind.SUBTITLE)
         }
+    }
+
+    @Test
+    fun `epigraph body and author measure with classic book typography parity, right-aligned author, and exact footnote offsets`() {
+        data class MeasureCall(
+            val text: String,
+            val widthPx: Int,
+            val fontSizeSp: Float?,
+            val bold: Boolean,
+            val italic: Boolean,
+            val centered: Boolean,
+            val alignEnd: Boolean,
+            val justified: Boolean,
+            val hyphenation: Boolean,
+            val firstLineIndentPx: Int,
+            val spans: List<InlineSpan>,
+        )
+
+        val calls = mutableListOf<MeasureCall>()
+        val recordingMeasurer = object : BlockLineMeasurer {
+            override fun measureTextLines(
+                text: String,
+                widthPx: Int,
+                fontSizePx: Float,
+                lineSpacingMultiplier: Float,
+                bold: Boolean,
+                italic: Boolean,
+                monospace: Boolean,
+                centered: Boolean,
+                justified: Boolean,
+                hyphenation: Boolean,
+                firstLineIndentPx: Int,
+                lang: String,
+                explicitLineHeightPx: Int?,
+                fontSizeSp: Float?,
+                firstLineIndentSp: Float,
+                justifyLastLine: Boolean,
+                spans: List<InlineSpan>,
+                alignEnd: Boolean,
+            ): List<MeasuredLine> {
+                calls += MeasureCall(
+                    text = text,
+                    widthPx = widthPx,
+                    fontSizeSp = fontSizeSp,
+                    bold = bold,
+                    italic = italic,
+                    centered = centered,
+                    alignEnd = alignEnd,
+                    justified = justified,
+                    hyphenation = hyphenation,
+                    firstLineIndentPx = firstLineIndentPx,
+                    spans = spans,
+                )
+                return ProportionalLineMeasurer.measureTextLines(
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx, fontSizeSp, firstLineIndentSp, justifyLastLine, spans, alignEnd,
+                )
+            }
+        }
+
+        val fb2Xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+              <description>
+                <title-info>
+                  <author><first-name>Тест</first-name><last-name>Автор</last-name></author>
+                  <book-title>Эпиграфы</book-title>
+                  <lang>ru</lang>
+                </title-info>
+              </description>
+              <body>
+                <section>
+                  <title><p>Глава 1</p></title>
+                  <epigraph>
+                    <p>Код стал дешёвым. Инженерная дисциплина — бесценной.</p>
+                    <text-author>Автор (1978)<a l:href="#n4" type="note">[4]</a></text-author>
+                  </epigraph>
+                  <p>Первый абзац после эпиграфа.</p>
+                  <epigraph>
+                    <p>Эпиграф без подписи автора.</p>
+                  </epigraph>
+                  <p>Абзац после второго эпиграфа.</p>
+                </section>
+              </body>
+              <body name="notes">
+                <section id="n4"><title><p>4</p></title><p>Примечание 4.</p></section>
+              </body>
+            </FictionBook>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val doc = (engine.parseBytes(fb2Xml) as BookParseResult.Success).document
+        val cfg = PaginationConfig(
+            viewportWidthPx = 1080,
+            viewportHeightPx = 2200,
+            density = 2.625f,
+            fontScale = 1.0f,
+            fontSizeSp = 20,
+            sideMarginDp = 20,
+            justified = true,
+            hyphenation = true,
+            lang = "ru",
+        )
+        val recordingPaginator = ReflowPaginator { recordingMeasurer }
+        val paginated = recordingPaginator.paginate(doc, cfg)
+
+        val sideMarginPx = (cfg.sideMarginDp * cfg.density).roundToInt()
+        val expectedColumnWidth = cfg.viewportWidthPx - sideMarginPx * 2
+        val expectedEpigraphWidth = expectedColumnWidth - EpigraphMetrics.horizontalInsetPx(cfg.density)
+        val baseFontPx = cfg.fontSizeSp * cfg.density * cfg.fontScale
+
+        val epigraphCall = calls.first { it.text.startsWith("Код стал дешёвым") }
+        assertThat(epigraphCall.widthPx).isEqualTo(expectedEpigraphWidth)
+        assertThat(epigraphCall.fontSizeSp).isWithin(0.001f).of(cfg.fontSizeSp * EpigraphMetrics.BODY_FONT_SIZE_SCALE)
+        assertThat(epigraphCall.bold).isFalse()
+        assertThat(epigraphCall.italic).isTrue()
+        assertThat(epigraphCall.centered).isFalse()
+        assertThat(epigraphCall.alignEnd).isFalse()
+        assertThat(epigraphCall.justified).isFalse()
+        assertThat(epigraphCall.hyphenation).isTrue()
+        assertThat(epigraphCall.firstLineIndentPx).isEqualTo(0)
+
+        val authorCall = calls.first { it.text.startsWith("—\u00A0Автор (1978)") }
+        assertThat(authorCall.widthPx).isEqualTo(expectedEpigraphWidth)
+        assertThat(authorCall.fontSizeSp).isWithin(0.001f).of(cfg.fontSizeSp * EpigraphMetrics.AUTHOR_FONT_SIZE_SCALE)
+        assertThat(authorCall.bold).isFalse()
+        assertThat(authorCall.italic).isFalse()
+        assertThat(authorCall.centered).isFalse()
+        assertThat(authorCall.alignEnd).isTrue()
+        assertThat(authorCall.justified).isFalse()
+        assertThat(authorCall.hyphenation).isFalse()
+        assertThat(authorCall.firstLineIndentPx).isEqualTo(0)
+        val authorCallNoteSpan = authorCall.spans.single { it.type == SpanStyleType.FOOTNOTE_REF }
+        assertThat(authorCall.text.substring(authorCallNoteSpan.start, authorCallNoteSpan.end)).isEqualTo("[4]")
+
+        // Verify emitted slice properties, vertical gaps, and shifted spans after leading '\n'
+        val allSlices = paginated.pages.flatMap { it.slices }
+        val epigraphSlice = allSlices.first { it.kind == PageSliceKind.EPIGRAPH }
+        val authorSlice = allSlices.first { it.kind == PageSliceKind.EPIGRAPH_AUTHOR }
+        val authorlessEpigraphSlice = allSlices.last { it.kind == PageSliceKind.EPIGRAPH }
+
+        assertThat(epigraphSlice.indentFirstLine).isFalse()
+        assertThat(epigraphSlice.topGapPx).isEqualTo((baseFontPx * EpigraphMetrics.TOP_GAP_EM).roundToInt())
+        assertThat(epigraphSlice.bottomGapPx).isEqualTo((baseFontPx * EpigraphMetrics.GAP_BEFORE_AUTHOR_EM).roundToInt())
+
+        assertThat(authorSlice.indentFirstLine).isFalse()
+        assertThat(authorSlice.text).isEqualTo("\n—\u00A0Автор (1978)[4]")
+        assertThat(authorSlice.bottomGapPx).isEqualTo((baseFontPx * EpigraphMetrics.BOTTOM_GAP_EM).roundToInt())
+        val sliceNoteSpan = authorSlice.spans.single { it.type == SpanStyleType.FOOTNOTE_REF }
+        assertThat(authorSlice.text.substring(sliceNoteSpan.start, sliceNoteSpan.end)).isEqualTo("[4]")
+        // Simulate ReaderScreen leadingTrimChars = 1
+        val renderedAuthorText = authorSlice.text.substring(1)
+        assertThat(renderedAuthorText.substring(sliceNoteSpan.start - 1, sliceNoteSpan.end - 1)).isEqualTo("[4]")
+
+        assertThat(authorlessEpigraphSlice.bottomGapPx).isEqualTo((baseFontPx * EpigraphMetrics.BOTTOM_GAP_EM).roundToInt())
+
+        // Lossless reconstruction & BookLocator accuracy inside EPIGRAPH_AUTHOR
+        val reconstructed = paginated.reconstructBlockTexts()
+        for (i in doc.primaryBody.blocks.indices) {
+            assertThat(reconstructed[i].orEmpty()).isEqualTo(doc.primaryBody.blocks[i].plainText)
+        }
+        val epigraphBlockIdx = doc.primaryBody.blocks.indexOfFirst { it is BlockNode.EpigraphBlock }
+        val noteCharInBlock = doc.primaryBody.blocks[epigraphBlockIdx].plainText.indexOf("[4]")
+        val noteLocator = BookLocator(0, epigraphBlockIdx, noteCharInBlock)
+        val resolvedPage = paginated.pages[paginated.pageForLocator(noteLocator)]
+        val hitSlice = resolvedPage.slices.single {
+            it.blockIndex == epigraphBlockIdx && noteCharInBlock in it.startOffset until it.endOffset
+        }
+        assertThat(hitSlice.kind).isEqualTo(PageSliceKind.EPIGRAPH_AUTHOR)
+        assertThat(hitSlice.text.substring(noteCharInBlock - hitSlice.startOffset, noteCharInBlock - hitSlice.startOffset + 3))
+            .isEqualTo("[4]")
     }
 }

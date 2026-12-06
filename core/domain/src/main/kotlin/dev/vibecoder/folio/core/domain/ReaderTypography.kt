@@ -71,6 +71,52 @@ object QuoteCalloutMetrics {
 }
 
 /**
+ * Shared classic book-typography geometry for [BlockNode.EpigraphBlock]
+ * (`PageSliceKind.EPIGRAPH` and `PageSliceKind.EPIGRAPH_AUTHOR`) so `ReflowPaginator`
+ * and `ReaderScreen` compute pixel-identical widths, typography scales, and spacing.
+ */
+object EpigraphMetrics {
+    const val START_INSET_DP: Float = 48f
+    const val END_INSET_DP: Float = 0f
+    const val BODY_FONT_SIZE_SCALE: Float = 0.93f
+    const val AUTHOR_FONT_SIZE_SCALE: Float = 0.86f
+    const val AUTHOR_TEXT_ALPHA: Float = 0.72f
+    const val TOP_GAP_EM: Float = 0.30f
+    const val GAP_BEFORE_AUTHOR_EM: Float = 0.25f
+    const val BOTTOM_GAP_EM: Float = 0.75f
+    const val AUTHOR_PREFIX: String = "—\u00A0"
+
+    fun horizontalInsetPx(density: Float): Int =
+        (START_INSET_DP * density).roundToInt() + (END_INSET_DP * density).roundToInt()
+
+    /**
+     * Ensures an epigraph attribution begins with a typographic em-dash + NBSP (`"—\u00A0"`)
+     * unless the trimmed start already begins with `—`, `–`, `-`, or `©`.
+     * Shifts all [InlineSpan] offsets strictly by `+2` so footnote refs and links stay aligned.
+     */
+    fun normalizeAuthor(author: StyledText): StyledText {
+        if (author.text.isBlank()) return author
+        val trimmedStart = author.text.trimStart { it.isWhitespace() || it == '\u00A0' }
+        val first = trimmedStart.firstOrNull() ?: return author
+        if (first == '—' || first == '–' || first == '-' || first == '©') {
+            return author
+        }
+        val shift = AUTHOR_PREFIX.length
+        val shiftedSpans = if (author.spans.isEmpty()) {
+            emptyList()
+        } else {
+            author.spans.map { sp ->
+                sp.copy(start = sp.start + shift, end = sp.end + shift)
+            }
+        }
+        return StyledText(
+            text = AUTHOR_PREFIX + author.text,
+            spans = shiftedSpans,
+        )
+    }
+}
+
+/**
  * Output of [ReaderTypography.prepareForLayout]:
  * - [text] has strictly the same UTF-16 length as the input string (`text.length == raw.length`).
  * - [leadingFixedSpaceIndices] marks the indices of spaces immediately following paragraph-start

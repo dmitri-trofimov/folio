@@ -201,6 +201,7 @@ object FolioTextLayoutEngine {
         linkColorArgb: Int = 0xFF262FAB.toInt(),
         highlights: List<HighlightRange> = emptyList(),
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
+        alignEnd: Boolean = false,
     ): Pass1LayoutResult {
         val safeWidth = widthPx.coerceAtLeast(64)
         val basePaint = buildTextPaint(
@@ -227,7 +228,7 @@ object FolioTextLayoutEngine {
             typefaceResolver = typefaceResolver,
         )
 
-        if (hyphenation && !monospace && !centered && rawText.isNotEmpty()) {
+        if (hyphenation && !monospace && !centered && !alignEnd && rawText.isNotEmpty()) {
             val greedyLines = breakLinesGreedily(
                 text = rawText,
                 spannable = rawSpannable,
@@ -252,7 +253,7 @@ object FolioTextLayoutEngine {
         }
 
         val pass1Spannable = SpannableStringBuilder(rawSpannable)
-        if (firstLineIndentPx > 0 && !centered && pass1Spannable.isNotEmpty()) {
+        if (firstLineIndentPx > 0 && !centered && !alignEnd && pass1Spannable.isNotEmpty()) {
             pass1Spannable.setSpan(
                 LeadingMarginSpan.Standard(firstLineIndentPx, 0),
                 0,
@@ -261,8 +262,13 @@ object FolioTextLayoutEngine {
             )
         }
 
+        val layoutAlignment = when {
+            centered -> Layout.Alignment.ALIGN_CENTER
+            alignEnd -> Layout.Alignment.ALIGN_OPPOSITE
+            else -> Layout.Alignment.ALIGN_NORMAL
+        }
         val layout = StaticLayout.Builder.obtain(pass1Spannable, 0, pass1Spannable.length, basePaint, safeWidth)
-            .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+            .setAlignment(layoutAlignment)
             .setLineSpacing(0f, 1f)
             .setIncludePad(false)
             .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
@@ -715,6 +721,7 @@ object FolioTextLayoutEngine {
         linkColorArgb: Int,
         highlights: List<HighlightRange> = emptyList(),
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
+        alignEnd: Boolean = false,
     ): FolioRenderedTextLayout {
         val safeWidth = widthPx.coerceAtLeast(64)
         val safeLineH = lineHeightPx.coerceAtLeast(12)
@@ -752,6 +759,7 @@ object FolioTextLayoutEngine {
             linkColorArgb = linkColorArgb,
             highlights = highlights,
             typefaceResolver = typefaceResolver,
+            alignEnd = alignEnd,
         )
 
         val basePaint = pass1Result.basePaint
@@ -815,7 +823,7 @@ object FolioTextLayoutEngine {
             val end = lineRange.endOffset
             val visEnd = lineRange.visibleEndOffset
 
-            val isParaFirstLine = firstLineIndentPx > 0 && !centered && (k == 0 || (start > 0 && text[start - 1] == '\n'))
+            val isParaFirstLine = firstLineIndentPx > 0 && !centered && !alignEnd && (k == 0 || (start > 0 && text[start - 1] == '\n'))
             val indentXPx = if (isParaFirstLine) firstLineIndentPx.toFloat() else 0f
             val lineTargetWidth = (safeWidth - indentXPx).coerceAtLeast(16f)
 
@@ -849,6 +857,7 @@ object FolioTextLayoutEngine {
 
             val shouldJustifyLine = justified &&
                 !centered &&
+                !alignEnd &&
                 !monospace &&
                 !endsWithNewline &&
                 lineSubText.isNotBlank() &&
@@ -908,7 +917,12 @@ object FolioTextLayoutEngine {
                 }
             }
 
-            val lineBuildWidth = if (centered) safeWidth else (safeWidth + 128)
+            val lineBuildWidth = if (centered || alignEnd) safeWidth else (safeWidth + 128)
+            val layoutAlignment = when {
+                centered -> Layout.Alignment.ALIGN_CENTER
+                alignEnd -> Layout.Alignment.ALIGN_OPPOSITE
+                else -> Layout.Alignment.ALIGN_NORMAL
+            }
             var singleLineLayout = StaticLayout.Builder.obtain(
                 lineSpannable,
                 0,
@@ -916,7 +930,7 @@ object FolioTextLayoutEngine {
                 activeLinePaint,
                 lineBuildWidth,
             )
-                .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+                .setAlignment(layoutAlignment)
                 .setLineSpacing(0f, 1f)
                 .setIncludePad(false)
                 .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)

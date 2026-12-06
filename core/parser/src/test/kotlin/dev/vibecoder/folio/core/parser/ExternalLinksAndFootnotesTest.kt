@@ -186,6 +186,109 @@ class ExternalLinksAndFootnotesTest {
         }
     }
 
+    @Test
+    fun `fb2 and fb3 epigraph authors add em-dash prefix without duplicating and preserve exact footnote span offsets`() {
+        val fb2Xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+              <description>
+                <title-info>
+                  <author><first-name>Test</first-name><last-name>Author</last-name></author>
+                  <book-title>Epigraph Test</book-title>
+                  <lang>ru</lang>
+                </title-info>
+              </description>
+              <body>
+                <section>
+                  <title><p>Глава 1</p></title>
+                  <epigraph>
+                    <p>Первый эпиграф без тире у автора.</p>
+                    <text-author>Автор (1978)<a l:href="#n4" type="note">[4]</a></text-author>
+                  </epigraph>
+                  <epigraph>
+                    <p>Второй эпиграф уже с тире.</p>
+                    <text-author>— Имя Автора<a l:href="#n4" type="note">[4]</a></text-author>
+                  </epigraph>
+                  <cite>
+                    <p>Обычная врезка цитаты.</p>
+                    <text-author>Подпись врезки</text-author>
+                  </cite>
+                </section>
+              </body>
+              <body name="notes">
+                <section id="n4">
+                  <title><p>4</p></title>
+                  <p>Текст четвёртой сноски.</p>
+                </section>
+              </body>
+            </FictionBook>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val fb2Doc = (engine.parseBytes(fb2Xml) as BookParseResult.Success).document
+        val fb2Epigraphs = fb2Doc.primaryBody.blocks.filterIsInstance<BlockNode.EpigraphBlock>()
+        assertThat(fb2Epigraphs).hasSize(2)
+
+        val fb2Author1 = fb2Epigraphs[0].author!!
+        assertThat(fb2Author1.text).isEqualTo("—\u00A0Автор (1978)[4]")
+        val fb2Note1 = fb2Author1.spans.single { it.type == SpanStyleType.FOOTNOTE_REF }
+        assertThat(fb2Author1.text.substring(fb2Note1.start, fb2Note1.end)).isEqualTo("[4]")
+        assertThat(fb2Note1.targetId).isEqualTo("n4")
+
+        val fb2Author2 = fb2Epigraphs[1].author!!
+        assertThat(fb2Author2.text).isEqualTo("— Имя Автора[4]")
+        val fb2Note2 = fb2Author2.spans.single { it.type == SpanStyleType.FOOTNOTE_REF }
+        assertThat(fb2Author2.text.substring(fb2Note2.start, fb2Note2.end)).isEqualTo("[4]")
+        assertThat(fb2Note2.targetId).isEqualTo("n4")
+
+        // QuoteBlock author is NOT auto-prefixed
+        val fb2Quote = fb2Doc.primaryBody.blocks.filterIsInstance<BlockNode.QuoteBlock>().single()
+        assertThat(fb2Quote.author!!.text).isEqualTo("Подпись врезки")
+
+        // FB3 <subscription> inside <epigraph>
+        val fb3BodyXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <fb3-body xmlns="http://www.fictionbook.org/FictionBook3/body">
+              <notes>
+                <notebody id="n4">
+                  <title><p>4</p></title>
+                  <p>Сноска FB3.</p>
+                </notebody>
+              </notes>
+              <section id="ch1">
+                <title><p>Глава 1</p></title>
+                <epigraph>
+                  <p>Цитата эпиграфа в FB3.</p>
+                  <subscription>Автор (1978)<note href="#n4">[4]</note></subscription>
+                </epigraph>
+                <epigraph>
+                  <p>Второй эпиграф FB3.</p>
+                  <subscription>— Уже с тире</subscription>
+                </epigraph>
+                <blockquote>
+                  <p>Врезка FB3.</p>
+                  <subscription>Автор врезки</subscription>
+                </blockquote>
+              </section>
+            </fb3-body>
+        """.trimIndent()
+
+        val fb3Doc = (engine.parseBytes(buildMinimalFb3Zip(fb3BodyXml)) as BookParseResult.Success).document
+        val fb3Epigraphs = fb3Doc.primaryBody.blocks.filterIsInstance<BlockNode.EpigraphBlock>()
+        assertThat(fb3Epigraphs).hasSize(2)
+
+        val fb3Author1 = fb3Epigraphs[0].author!!
+        assertThat(fb3Author1.text).isEqualTo("—\u00A0Автор (1978)[4]")
+        val fb3Note1 = fb3Author1.spans.single { it.type == SpanStyleType.FOOTNOTE_REF }
+        assertThat(fb3Author1.text.substring(fb3Note1.start, fb3Note1.end)).isEqualTo("[4]")
+        assertThat(fb3Note1.targetId).isEqualTo("n4")
+
+        val fb3Author2 = fb3Epigraphs[1].author!!
+        assertThat(fb3Author2.text).isEqualTo("— Уже с тире")
+
+        val fb3Quote = fb3Doc.primaryBody.blocks.filterIsInstance<BlockNode.QuoteBlock>().single()
+        assertThat(fb3Quote.author!!.text).isEqualTo("Автор врезки")
+    }
+
     private fun buildMinimalFb3Zip(bodyXml: String): ByteArray {
         val contentTypes = """
             <?xml version="1.0" encoding="UTF-8"?>

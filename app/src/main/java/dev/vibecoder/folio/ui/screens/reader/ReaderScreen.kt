@@ -135,6 +135,7 @@ import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookmarkItem
 import dev.vibecoder.folio.core.domain.CachedReaderPageData
 import dev.vibecoder.folio.core.domain.DashSpacePair
+import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.ListHangingMetrics
@@ -1002,6 +1003,97 @@ fun ReaderScreen(
                                             )
                                         }
                                     }
+                                } else if (blk is BlockNode.EpigraphBlock) {
+                                    val baseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
+                                    val epigraphSlices = remember(blkIdx, blk, baseFontPx) {
+                                        val slicesOut = mutableListOf<PageElementSlice>()
+                                        val bodySb = StringBuilder()
+                                        val bodySpans = mutableListOf<InlineSpan>()
+                                        blk.paragraphs.filter { it.text.isNotEmpty() }.forEachIndexed { idx, para ->
+                                            if (idx > 0) bodySb.append('\n')
+                                            val off = bodySb.length
+                                            bodySb.append(para.text)
+                                            para.spans.forEach { sp ->
+                                                bodySpans += sp.copy(start = sp.start + off, end = sp.end + off)
+                                            }
+                                        }
+                                        val bodyText = bodySb.toString()
+                                        val authorStyled = blk.author?.takeIf { it.text.isNotEmpty() }
+                                        val topGapPx = (baseFontPx * EpigraphMetrics.TOP_GAP_EM).roundToInt()
+                                        val bottomGapPx = (baseFontPx * EpigraphMetrics.BOTTOM_GAP_EM).roundToInt()
+                                        if (bodyText.isNotEmpty()) {
+                                            slicesOut += PageElementSlice(
+                                                blockIndex = blkIdx,
+                                                startOffset = 0,
+                                                endOffset = bodyText.length,
+                                                text = bodyText,
+                                                spans = bodySpans,
+                                                kind = PageSliceKind.EPIGRAPH,
+                                                indentFirstLine = false,
+                                                topGapPx = topGapPx,
+                                                bottomGapPx = if (authorStyled != null) {
+                                                    (baseFontPx * EpigraphMetrics.GAP_BEFORE_AUTHOR_EM).roundToInt()
+                                                } else {
+                                                    bottomGapPx
+                                                },
+                                            )
+                                        }
+                                        if (authorStyled != null) {
+                                            val hasLeadingNewline = bodyText.isNotEmpty()
+                                            val authorText = if (hasLeadingNewline) "\n" + authorStyled.text else authorStyled.text
+                                            val authorSpans = if (hasLeadingNewline) {
+                                                authorStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                                            } else {
+                                                authorStyled.spans
+                                            }
+                                            val baseOff = if (hasLeadingNewline) bodyText.length else 0
+                                            slicesOut += PageElementSlice(
+                                                blockIndex = blkIdx,
+                                                startOffset = baseOff,
+                                                endOffset = baseOff + authorText.length,
+                                                text = authorText,
+                                                spans = authorSpans,
+                                                kind = PageSliceKind.EPIGRAPH_AUTHOR,
+                                                indentFirstLine = false,
+                                                topGapPx = if (bodyText.isEmpty()) topGapPx else 0,
+                                                bottomGapPx = bottomGapPx,
+                                            )
+                                        }
+                                        slicesOut
+                                    }
+                                    val blockQuotes = quotes.filter { it.startLocator.blockIndex == blkIdx }
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        epigraphSlices.forEach { epSlice ->
+                                            RenderPageSliceItem(
+                                                slice = epSlice,
+                                                extractedAssets = document.extractedAssets,
+                                                bookLang = document.metadata.lang,
+                                                bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
+                                                palette = palette,
+                                                settings = settings,
+                                                bookFontFamily = composeBookFontFamily,
+                                                typefaceResolver = typefaceResolver,
+                                                quotesForBlock = blockQuotes,
+                                                onTapFootnote = { noteId ->
+                                                    if (document.footnotes.containsKey(noteId)) {
+                                                        activeFootnoteId = noteId
+                                                    }
+                                                },
+                                                onTapImage = { path, cap -> activeZoomImage = path to cap },
+                                                onTapNonLink = {
+                                                    if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
+                                                },
+                                                onLongPressSlice = { localOffset ->
+                                                    val full = blk.plainText
+                                                    if (full.isNotBlank()) {
+                                                        val absOff = (epSlice.startOffset + localOffset).coerceIn(0, full.length - 1)
+                                                        val (ws, we) = expandWordOrSentenceBounds(full, absOff)
+                                                        selectionRequest = SelectionRequest(blkIdx, full, ws, we)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 } else {
                                     val pseudoSlice = remember(blkIdx, blk) {
                                         when (blk) {
@@ -1849,6 +1941,8 @@ private fun RenderPageSliceItem(
                 (slice.kind == PageSliceKind.SUBTITLE && !slice.inCite)
             val isCodeLine = slice.kind == PageSliceKind.CODE_LINE
             val isPoem = slice.kind == PageSliceKind.POEM
+            val isEpigraph = slice.kind == PageSliceKind.EPIGRAPH
+            val isEpigraphAuthor = slice.kind == PageSliceKind.EPIGRAPH_AUTHOR
 
             val fontScale = when (slice.kind) {
                 PageSliceKind.SECTION_TITLE -> when {
@@ -1859,8 +1953,9 @@ private fun RenderPageSliceItem(
                 PageSliceKind.SUBTITLE -> if (slice.inCite) QuoteCalloutMetrics.SUBTITLE_FONT_SIZE_SCALE else 1.02f
                 PageSliceKind.QUOTE -> QuoteCalloutMetrics.FONT_SIZE_SCALE
                 PageSliceKind.CODE_LINE -> 0.88f
-                PageSliceKind.EPIGRAPH, PageSliceKind.POEM -> 0.96f
-                PageSliceKind.EPIGRAPH_AUTHOR -> 0.94f
+                PageSliceKind.EPIGRAPH -> EpigraphMetrics.BODY_FONT_SIZE_SCALE
+                PageSliceKind.EPIGRAPH_AUTHOR -> EpigraphMetrics.AUTHOR_FONT_SIZE_SCALE
+                PageSliceKind.POEM -> 0.96f
                 else -> 1f
             }
             val effectiveFontSp = (settings.fontSizeSp * fontScale).sp
@@ -1871,14 +1966,13 @@ private fun RenderPageSliceItem(
             val shouldJustify = settings.justified && (
                 slice.kind == PageSliceKind.PARAGRAPH ||
                     slice.kind == PageSliceKind.QUOTE ||
-                    slice.kind == PageSliceKind.EPIGRAPH ||
                     slice.kind == PageSliceKind.LIST
                 )
 
             val firstLineIndentSp = when {
-                useHangingListSlot || isCiteCallout -> 0f
+                useHangingListSlot || isCiteCallout || isEpigraph || isEpigraphAuthor -> 0f
                 !slice.indentFirstLine || isHeading || isCodeLine || isPoem -> 0f
-                slice.kind == PageSliceKind.EPIGRAPH || slice.isBulletItem -> settings.fontSizeSp * 0.65f
+                slice.isBulletItem -> settings.fontSizeSp * 0.65f
                 else -> settings.fontSizeSp * 1.25f
             }
             val firstLineIndentPx = if (firstLineIndentSp > 0f) {
@@ -1888,8 +1982,7 @@ private fun RenderPageSliceItem(
             }
 
             val startPadding = when (slice.kind) {
-                PageSliceKind.EPIGRAPH -> 28.dp
-                PageSliceKind.EPIGRAPH_AUTHOR -> 48.dp
+                PageSliceKind.EPIGRAPH, PageSliceKind.EPIGRAPH_AUTHOR -> EpigraphMetrics.START_INSET_DP.dp
                 PageSliceKind.POEM -> 24.dp
                 PageSliceKind.QUOTE -> QuoteCalloutMetrics.CONTENT_START_DP.dp
                 PageSliceKind.SUBTITLE -> if (slice.inCite) QuoteCalloutMetrics.CONTENT_START_DP.dp else 0.dp
@@ -1898,6 +1991,7 @@ private fun RenderPageSliceItem(
                 else -> 0.dp
             }
             val endPadding = when (slice.kind) {
+                PageSliceKind.EPIGRAPH, PageSliceKind.EPIGRAPH_AUTHOR -> EpigraphMetrics.END_INSET_DP.dp
                 PageSliceKind.QUOTE -> QuoteCalloutMetrics.CONTENT_END_DP.dp
                 PageSliceKind.SUBTITLE -> if (slice.inCite) QuoteCalloutMetrics.CONTENT_END_DP.dp else 0.dp
                 else -> 0.dp
@@ -1960,9 +2054,13 @@ private fun RenderPageSliceItem(
                 rawSliceText.isNotBlank() &&
                 !rawSliceText.trimEnd(' ', '\t').endsWith('\n')
 
-            val textColorArgb = palette.bodyText.toArgb()
+            val textColorArgb = if (isEpigraphAuthor) {
+                palette.bodyText.copy(alpha = EpigraphMetrics.AUTHOR_TEXT_ALPHA).toArgb()
+            } else {
+                palette.bodyText.toArgb()
+            }
             val linkColorArgb = palette.linkAccent.toArgb()
-            val allowHyphenation = settings.hyphenation && !isHeading && !isCodeLine && !isPoem
+            val allowHyphenation = settings.hyphenation && !isHeading && !isCodeLine && !isPoem && !isEpigraphAuthor
 
             if (useHangingListSlot) {
                 val markerSlotDp = with(density) { slice.listMarkerSlotPx.toDp() }
@@ -2093,9 +2191,10 @@ private fun RenderPageSliceItem(
                     fontSizePx = fontSizePx,
                     lineHeightPx = lineHeightPx,
                     bold = isHeading,
-                    italic = isPoem,
+                    italic = isPoem || isEpigraph,
                     monospace = isCodeLine,
                     centered = isCenteredHeading,
+                    alignEnd = isEpigraphAuthor,
                     justified = shouldJustify,
                     hyphenation = allowHyphenation,
                     firstLineIndentPx = firstLineIndentPx,
@@ -2154,6 +2253,7 @@ private fun FolioRichText(
     typefaceResolver: ((String, Boolean, Boolean) -> Typeface?)?,
     onLayoutBuilt: (FolioRenderedTextLayout) -> Unit,
     modifier: Modifier = Modifier,
+    alignEnd: Boolean = false,
 ) {
     val latestOnLayoutBuilt by rememberUpdatedState(onLayoutBuilt)
     val layoutRef = remember { arrayOfNulls<FolioRenderedTextLayout>(1) }
@@ -2179,6 +2279,7 @@ private fun FolioRichText(
         italic,
         monospace,
         centered,
+        alignEnd,
         justified,
         hyphenation,
         firstLineIndentPx,
@@ -2219,6 +2320,7 @@ private fun FolioRichText(
                     linkColorArgb = linkColorArgb,
                     highlights = highlights,
                     typefaceResolver = typefaceResolver,
+                    alignEnd = alignEnd,
                 ).also {
                     cachedWidth = maxWidthPx
                     cachedLayout = it
