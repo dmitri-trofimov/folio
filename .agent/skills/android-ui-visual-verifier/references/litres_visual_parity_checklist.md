@@ -27,6 +27,7 @@ Verify each screen against these exact visual invariants captured from `SM_S916B
 
 ## 4. `Reader` (`Читалка`) Canvas, Overlays & Settings
 - **Clean Page:** Seamless status bar background match (`#FFFFFF` Light, `#F9F2E2` Sepia, `#000000` Dark), compact single-line header (`Title` left, `N p. left` / `Еще N стр.` right), justified hyphenated body text with zero right-edge clipping, and `2dp` bottom progress line.
+- **Blockquotes & Cites (`<blockquote>`, `<cite>`):** Minimalist book style — **no background fill**, thin `1.5dp` muted vertical accent line flush with the left text margin (`overlayIconTint` at ~52–55% alpha), `13dp` left text inset, right edge flush with main body text (`0dp` right inset), no first-line indent, and **entire block in italic** (`0.96×` body size; bold headings/subtitles inside quotes render bold-italic).
 - **Top Overlay Bar:** `←` left; 4 icons right (`🔍 Search`, `⚙ Settings`, `≣ Lists`, `🔖 Bookmark`). Active panel icon turns `#FF5500`.
 - **Bottom Scrubber:** Book title + `X of Y` (`X из Y`) on row 1, Chapter title + `N p. left` (`Еще N стр.`) on row 2, interactive `SeekBar` on row 3, plus floating `Return to page X` pill after scrubbing.
 - **Quick Settings Sheet:** `#FF5500` sun icon + brightness slider, system brightness `#FF5500` switch, 3 swatch buttons (`White` / `Sepia` / `Black` with `1.5dp` `#FF5500` border + `✓` on active), `Font size` stepper (`−` / `+`), `Font` selector, `Vertical scroll` switch, and `#FF5500` `All settings` (`Все настройки`) link.

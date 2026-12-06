@@ -107,18 +107,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -126,6 +132,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vibecoder.folio.R
 import dev.vibecoder.folio.core.domain.AppThemeMode
+import dev.vibecoder.folio.core.domain.BlockNode
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookmarkItem
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
@@ -135,8 +142,11 @@ import dev.vibecoder.folio.core.domain.PageTurnMode
 import dev.vibecoder.folio.core.domain.QuoteNoteItem
 import dev.vibecoder.folio.core.domain.ReaderSettings
 import dev.vibecoder.folio.core.domain.ReaderThemePreset
+import dev.vibecoder.folio.core.domain.ReaderTypography
 import dev.vibecoder.folio.core.domain.ScreenOrientationMode
 import dev.vibecoder.folio.core.domain.SideMarginPreset
+import dev.vibecoder.folio.core.domain.SpanStyleType
+import dev.vibecoder.folio.core.domain.StyledText
 import dev.vibecoder.folio.core.domain.TocEntry
 import dev.vibecoder.folio.core.parser.InBookSearchHit
 import dev.vibecoder.folio.ui.components.ExpressiveCardSegment
@@ -2518,30 +2528,180 @@ private fun SelectionActionButton(
 
 private fun copyTextToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("Folio", text))
+    cm.setPrimaryClip(ClipData.newPlainText("Folio", ReaderTypography.normalizeSpacesToAscii(text)))
 }
 
 private fun sharePlainText(context: Context, text: String) {
     runCatching {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_TEXT, ReaderTypography.normalizeSpacesToAscii(text))
         }
         context.startActivity(Intent.createChooser(intent, null))
     }
 }
 
 private fun launchProcessTextDictionary(context: Context, text: String) {
+    val cleanText = ReaderTypography.normalizeSpacesToAscii(text)
     runCatching {
         val processIntent = Intent(Intent.ACTION_PROCESS_TEXT).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+            putExtra(Intent.EXTRA_PROCESS_TEXT, cleanText)
             putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
         }
         if (processIntent.resolveActivity(context.packageManager) != null) {
             context.startActivity(Intent.createChooser(processIntent, null))
         } else {
             sharePlainText(context, text)
+        }
+    }
+}
+
+internal fun String?.normalizeExternalHttpUrl(): String? {
+    val trimmed = this?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val lower = trimmed.lowercase()
+    val schemeLen = when {
+        lower.startsWith("https://") -> 8
+        lower.startsWith("http://") -> 7
+        else -> return null
+    }
+    return if (trimmed.length > schemeLen) trimmed else null
+}
+
+private fun extractFootnoteParagraphs(blocks: List<BlockNode>): List<StyledText> {
+    val result = mutableListOf<StyledText>()
+    for (block in blocks) {
+        when (block) {
+            is BlockNode.ParagraphBlock -> if (block.content.text.isNotBlank()) result += block.content
+            is BlockNode.SectionTitleBlock -> if (block.content.text.isNotBlank()) result += block.content
+            is BlockNode.SubtitleBlock -> if (block.content.text.isNotBlank()) result += block.content
+            is BlockNode.EpigraphBlock -> {
+                block.paragraphs.filterTo(result) { it.text.isNotBlank() }
+                block.author?.takeIf { it.text.isNotBlank() }?.let { result += it }
+            }
+            is BlockNode.QuoteBlock -> {
+                block.paragraphs.filterTo(result) { it.text.isNotBlank() }
+                block.author?.takeIf { it.text.isNotBlank() }?.let { result += it }
+            }
+            is BlockNode.PoemBlock -> {
+                block.title?.takeIf { it.text.isNotBlank() }?.let { result += it }
+                block.stanzas.forEach { stanza ->
+                    stanza.verses.filterTo(result) { it.text.isNotBlank() }
+                }
+                block.author?.takeIf { it.text.isNotBlank() }?.let { result += it }
+            }
+            is BlockNode.ListBlock -> {
+                block.items.forEachIndexed { idx, item ->
+                    if (item.text.isNotBlank()) {
+                        val prefix = if (block.ordered) "${idx + 1}. " else "• "
+                        val shiftedSpans = item.spans.map { sp ->
+                            sp.copy(start = sp.start + prefix.length, end = sp.end + prefix.length)
+                        }
+                        result += StyledText(prefix + item.text, shiftedSpans)
+                    }
+                }
+            }
+            is BlockNode.TableBlock -> {
+                block.rows.forEach { row ->
+                    val sb = StringBuilder()
+                    val spans = mutableListOf<dev.vibecoder.folio.core.domain.InlineSpan>()
+                    row.cells.forEachIndexed { cIdx, cell ->
+                        if (cIdx > 0) sb.append(" | ")
+                        val offset = sb.length
+                        sb.append(cell.content.text)
+                        cell.content.spans.forEach { sp ->
+                            spans += sp.copy(start = sp.start + offset, end = sp.end + offset)
+                        }
+                    }
+                    if (sb.isNotBlank()) result += StyledText(sb.toString(), spans)
+                }
+            }
+            is BlockNode.ImageBlock -> {
+                block.caption?.takeIf { it.isNotBlank() }?.let { result += StyledText(it) }
+            }
+            BlockNode.EmptyLineBlock -> Unit
+        }
+    }
+    return result
+}
+
+private fun buildFootnoteAnnotatedString(
+    styled: StyledText,
+    palette: ReaderPalette,
+    onOpenUrl: (String) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    val normalized = ReaderTypography.normalizeForDisplay(
+        text = styled.text,
+        spans = styled.spans,
+        isMonospaceBlock = false,
+    )
+    append(normalized)
+    val len = normalized.length
+    for (sp in styled.spans) {
+        val s = sp.start.coerceIn(0, len)
+        val e = sp.end.coerceIn(s, len)
+        if (e <= s) continue
+        when (sp.type) {
+            SpanStyleType.BOLD -> addStyle(SpanStyle(fontWeight = FontWeight.Bold), s, e)
+            SpanStyleType.ITALIC -> addStyle(SpanStyle(fontStyle = FontStyle.Italic), s, e)
+            SpanStyleType.STRIKETHROUGH -> addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), s, e)
+            SpanStyleType.UNDERLINE -> addStyle(SpanStyle(textDecoration = TextDecoration.Underline), s, e)
+            SpanStyleType.CODE -> addStyle(
+                SpanStyle(
+                    fontFamily = FontFamily.Monospace,
+                    background = palette.divider.copy(alpha = 0.45f),
+                ),
+                s,
+                e,
+            )
+            SpanStyleType.SUBSCRIPT -> addStyle(
+                SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 12.sp),
+                s,
+                e,
+            )
+            SpanStyleType.SUPERSCRIPT -> addStyle(
+                SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = 12.sp),
+                s,
+                e,
+            )
+            SpanStyleType.FOOTNOTE_REF -> addStyle(
+                SpanStyle(
+                    color = palette.linkAccent,
+                    fontWeight = FontWeight.SemiBold,
+                    baselineShift = BaselineShift.Superscript,
+                    fontSize = 13.sp,
+                ),
+                s,
+                e,
+            )
+            SpanStyleType.LINK -> {
+                val url = sp.targetId.normalizeExternalHttpUrl()
+                if (url != null) {
+                    addLink(
+                        url = LinkAnnotation.Url(
+                            url = url,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = palette.linkAccent,
+                                    textDecoration = TextDecoration.Underline,
+                                ),
+                            ),
+                            linkInteractionListener = { onOpenUrl(url) },
+                        ),
+                        start = s,
+                        end = e,
+                    )
+                } else {
+                    addStyle(
+                        SpanStyle(
+                            color = palette.linkAccent,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                        s,
+                        e,
+                    )
+                }
+            }
         }
     }
 }
@@ -2556,10 +2716,24 @@ fun FootnoteBottomSheet(
     footnote: FootnoteBody,
     onDismiss: () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val paragraphs = remember(footnote) {
+        val extracted = extractFootnoteParagraphs(footnote.blocks)
+        if (extracted.isNotEmpty()) {
+            extracted
+        } else {
+            footnote.plainText.takeIf { it.isNotBlank() }?.let { listOf(StyledText(it)) }.orEmpty()
+        }
+    }
+    val openExternalUrl: (String) -> Unit = remember(uriHandler) {
+        { url -> runCatching { uriHandler.openUri(url) } }
+    }
+
     FolioModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = palette.overlayChromeSurface,
         isDarkSurface = palette.isDarkCanvas,
+        skipPartiallyExpanded = true,
     ) {
         Column(
             modifier = Modifier
@@ -2574,12 +2748,29 @@ fun FootnoteBottomSheet(
                 color = palette.brandOrange,
             )
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = footnote.plainText,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                color = palette.bodyText,
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                paragraphs.forEach { para ->
+                    val annotated = remember(para, palette, openExternalUrl) {
+                        buildFootnoteAnnotatedString(
+                            styled = para,
+                            palette = palette,
+                            onOpenUrl = openExternalUrl,
+                        )
+                    }
+                    Text(
+                        text = annotated,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        color = palette.bodyText,
+                    )
+                }
+            }
             Spacer(Modifier.height(20.dp))
         }
     }

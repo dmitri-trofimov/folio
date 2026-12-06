@@ -46,10 +46,10 @@ object FastBinaryCodec {
     private const val VERSION_DOM = 4
 
     private const val MAGIC_PAGINATED = 0x464C5047 // "FLPG"
-    private const val VERSION_PAGINATED = 2
+    private const val VERSION_PAGINATED = 13
 
     private const val MAGIC_SNAPSHOT = 0x464C5353 // "FLSS"
-    private const val VERSION_SNAPSHOT = 2
+    private const val VERSION_SNAPSHOT = 13
 
     private const val IO_BUFFER_BYTES = 64 * 1024
     private const val MAX_SAFE_STRING_BYTES = 32 * 1024 * 1024
@@ -651,14 +651,23 @@ object FastBinaryCodec {
         if (s.inCite) flags = flags or 4
         if (s.isContinuation) flags = flags or 8
         if (s.continuesOnNextPage) flags = flags or 16
+        if (s.startsParagraph) flags = flags or 32
+        if (s.listOrdered) flags = flags or 64
+        if (s.endsWithAutoHyphen) flags = flags or 128
         writeByte(flags)
+        writeNullableStr(s.listMarker)
+        writeInt(s.listMarkerPrefixLen)
+        writeInt(s.listMarkerSlotPx)
         writeByte(s.columnIndex)
         writeInt(s.yTopPx)
         writeInt(s.heightPx)
         writeInt(s.topGapPx)
         writeInt(s.bottomGapPx)
+        writeInt(s.boxTopPadPx)
+        writeInt(s.boxBottomPadPx)
         writeNullableStr(s.imageId)
         writeNullableStr(s.imageCaption)
+        writeInt(s.imageHeightPx)
         writeList(s.tableRows) { writeTableRow(it) }
     }
 
@@ -672,13 +681,19 @@ object FastBinaryCodec {
         val kind = SLICE_KINDS.getOrElse(readUnsignedByte()) { PageSliceKind.PARAGRAPH }
         val depth = readInt()
         val flags = readUnsignedByte()
+        val listMarker = readNullableStr()
+        val listMarkerPrefixLen = readInt()
+        val listMarkerSlotPx = readInt()
         val columnIndex = readUnsignedByte()
         val yTopPx = readInt()
         val heightPx = readInt()
         val topGapPx = readInt()
         val bottomGapPx = readInt()
+        val boxTopPadPx = readInt()
+        val boxBottomPadPx = readInt()
         val imageId = readNullableStr()
         val imageCaption = readNullableStr()
+        val imageHeightPx = readInt()
         val tableRows = readList { readTableRow() }
         return PageElementSlice(
             bodyIndex = bodyIndex,
@@ -694,13 +709,22 @@ object FastBinaryCodec {
             inCite = (flags and 4) != 0,
             isContinuation = (flags and 8) != 0,
             continuesOnNextPage = (flags and 16) != 0,
+            endsWithAutoHyphen = (flags and 128) != 0,
+            startsParagraph = (flags and 32) != 0,
+            listMarker = listMarker,
+            listMarkerPrefixLen = listMarkerPrefixLen,
+            listMarkerSlotPx = listMarkerSlotPx,
+            listOrdered = (flags and 64) != 0,
             columnIndex = columnIndex,
             yTopPx = yTopPx,
             heightPx = heightPx,
             topGapPx = topGapPx,
             bottomGapPx = bottomGapPx,
+            boxTopPadPx = boxTopPadPx,
+            boxBottomPadPx = boxBottomPadPx,
             imageId = imageId,
             imageCaption = imageCaption,
+            imageHeightPx = imageHeightPx,
             tableRows = tableRows,
         )
     }

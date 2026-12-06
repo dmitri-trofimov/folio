@@ -2,6 +2,7 @@ package dev.vibecoder.folio.core.parser
 
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
+import dev.vibecoder.folio.core.domain.ReaderTypography
 
 data class InBookSearchHit(
     val locator: BookLocator,
@@ -14,7 +15,7 @@ data class InBookSearchHit(
 object InBookSearchEngine {
 
     fun search(document: BookDocument, query: String, maxResults: Int = 200): List<InBookSearchHit> {
-        val needle = query.trim()
+        val needle = ReaderTypography.normalizeSpacesToAscii(query.trim())
         if (needle.length < 2) return emptyList()
 
         val hits = mutableListOf<InBookSearchHit>()
@@ -30,10 +31,11 @@ object InBookSearchEngine {
             }
             val text = blocks[blockIdx].plainText
             if (text.isEmpty()) continue
+            val searchable = ReaderTypography.normalizeSpacesToAscii(text)
 
             var searchFrom = 0
-            while (searchFrom < text.length && hits.size < maxResults) {
-                val found = text.indexOf(needle, startIndex = searchFrom, ignoreCase = true)
+            while (searchFrom < searchable.length && hits.size < maxResults) {
+                val found = searchable.indexOf(needle, startIndex = searchFrom, ignoreCase = true)
                 if (found < 0) break
 
                 val ctxStart = (found - 48).coerceAtLeast(0)

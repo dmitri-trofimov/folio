@@ -769,7 +769,7 @@ internal fun parseInlineStyledText(
                     "sub" -> openSpans.addLast(ActiveSpan(SpanStyleType.SUBSCRIPT, sb.length, parser.depth))
                     "sup" -> openSpans.addLast(ActiveSpan(SpanStyleType.SUPERSCRIPT, sb.length, parser.depth))
                     "a", "note" -> {
-                        val href = parser.findHrefAttribute() ?: parser.getAttributeValue(null, "href")
+                        val href = (parser.findHrefAttribute() ?: parser.getAttributeValue(null, "href"))?.trim()
                         val linkType = parser.getAttributeValue(null, "type")?.lowercase()
                         val isNote = tag == "note" || linkType == "note" || (href != null && href.startsWith("#"))
                         val cleanTarget = href?.removePrefix("#")?.trim()

@@ -50,7 +50,7 @@ class FastBinaryCodecTest {
 
     @Test
     fun `paginated book binary round-trip is lossless`() {
-        val doc = loadFixture("01_clean_utf8_rich.fb2")
+        val doc = loadFixture("07_relative_rels_ru.fb3")
         val cfg = PaginationConfig(
             viewportWidthPx = 1080,
             viewportHeightPx = 2180,
@@ -65,13 +65,36 @@ class FastBinaryCodecTest {
             twoColumns = false,
             lang = doc.metadata.lang,
         )
-        val original = paginator.paginate(doc, cfg)
+        val original = paginator.paginate(doc, cfg).let { book ->
+            val updatedPages = book.pages.mapIndexed { idx, p ->
+                if (idx == 0 && p.slices.isNotEmpty()) {
+                    p.copy(
+                        slices = listOf(
+                            p.slices.first().copy(
+                                endsWithAutoHyphen = true,
+                                boxTopPadPx = 21,
+                                boxBottomPadPx = 16,
+                                imageHeightPx = 662,
+                            ),
+                        ) + p.slices.drop(1),
+                    )
+                } else {
+                    p
+                }
+            }
+            book.copy(pages = updatedPages)
+        }
         val file = File(tempFolder.root, "paginated.pbin")
 
         FastBinaryCodec.writePaginatedBook(file, original)
         val restored = FastBinaryCodec.readPaginatedBook(file)
 
         assertThat(restored).isEqualTo(original)
+        val firstRestored = restored!!.pages.first().slices.first()
+        assertThat(firstRestored.endsWithAutoHyphen).isTrue()
+        assertThat(firstRestored.boxTopPadPx).isEqualTo(21)
+        assertThat(firstRestored.boxBottomPadPx).isEqualTo(16)
+        assertThat(firstRestored.imageHeightPx).isEqualTo(662)
     }
 
     @Test

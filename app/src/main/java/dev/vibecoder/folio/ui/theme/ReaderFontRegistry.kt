@@ -1,15 +1,18 @@
 package dev.vibecoder.folio.ui.theme
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import dev.vibecoder.folio.core.domain.DashSpacePair
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -18,6 +21,7 @@ class ReaderFontRegistry(private val context: Context) {
 
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
     private val composeFontCache = ConcurrentHashMap<String, FontFamily>()
+    private val dashSpaceCache = ConcurrentHashMap<String, DashSpacePair>()
     private val customFontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
 
     fun availableFontFamilies(): List<String> {
@@ -47,6 +51,7 @@ class ReaderFontRegistry(private val context: Context) {
             } else {
                 typefaceCache.clear()
                 composeFontCache.clear()
+                dashSpaceCache.clear()
                 baseName
             }
         }.getOrNull()
@@ -128,6 +133,69 @@ class ReaderFontRegistry(private val context: Context) {
 
         composeFontCache[family] = built
         return built
+    }
+
+    /**
+     * Verifies via [Paint.hasGlyph] and [Paint.measureText] that [DashSpacePair.NARROW]
+     * (`U+202F` + `U+2009`) is supported, non-tofu, and visually symmetric for [family].
+     * Falls back to `U+00A0` + `U+2005` (or `U+00A0` + `U+2004`) if a font renders the narrow
+     * spaces missing or noticeably asymmetric.
+     */
+    fun resolveDashSpacePair(family: String): DashSpacePair {
+        dashSpaceCache[family]?.let { return it }
+        val resolved = runCatching {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = resolveAndroidTypeface(family, bold = false, italic = false)
+                textSize = 100f
+            }
+            selectBestDashSpacePair(family, paint)
+        }.getOrElse { DashSpacePair.NARROW }
+        dashSpaceCache[family] = resolved
+        return resolved
+    }
+
+    private fun selectBestDashSpacePair(family: String, paint: Paint): DashSpacePair {
+        val candidates = listOf(
+            DashSpacePair.NARROW,
+            DashSpacePair.FALLBACK_FOUR_PER_EM,
+            DashSpacePair.FALLBACK_THREE_PER_EM,
+        )
+        // Measure at 100px: legitimate narrow/quarter/third spaces are well under 0.48em (48px),
+        // whereas tofu/notdef boxes are ~0.50em–0.85em.
+        val maxValidWidthPx = 48f
+        val idealSymmetryRatio = 1.35f
+
+        var bestValid: Pair<DashSpacePair, Float>? = null
+        val diagnostics = StringBuilder()
+
+        for (pair in candidates) {
+            val lStr = pair.left.toString()
+            val rStr = pair.right.toString()
+            val hasL = paint.hasGlyph(lStr)
+            val hasR = paint.hasGlyph(rStr)
+            val wL = paint.measureText(lStr)
+            val wR = paint.measureText(rStr)
+            val valid = hasL && hasR && wL > 0.5f && wR > 0.5f && wL <= maxValidWidthPx && wR <= maxValidWidthPx
+            val ratio = if (wL > 0f && wR > 0f) maxOf(wL, wR) / minOf(wL, wR) else Float.POSITIVE_INFINITY
+            if (diagnostics.isNotEmpty()) diagnostics.append(" | ")
+            diagnostics.append(
+                "U+%04X/U+%04X(glyph=%b/%b,w=%.1f/%.1f,r=%.2f)".format(
+                    pair.left.code, pair.right.code, hasL, hasR, wL, wR, ratio,
+                ),
+            )
+            if (valid) {
+                if (ratio <= idealSymmetryRatio) {
+                    Log.d("FolioTypography", "Dash spaces [$family] -> U+%04X/U+%04X ($diagnostics)".format(pair.left.code, pair.right.code))
+                    return pair
+                }
+                if (bestValid == null || ratio < bestValid.second) {
+                    bestValid = pair to ratio
+                }
+            }
+        }
+        val chosen = bestValid?.first ?: DashSpacePair.NARROW
+        Log.d("FolioTypography", "Dash spaces [$family] -> fallback U+%04X/U+%04X ($diagnostics)".format(chosen.left.code, chosen.right.code))
+        return chosen
     }
 
     private fun buildStaticComposeQuad(prefix: String): FontFamily = FontFamily(

@@ -666,36 +666,15 @@ class BookImportManager(
     ) {
         val meta = document.metadata
         val seriesId = resolveOrCreateSeriesId(meta.seriesName)
-        val totalChars = document.totalChars
-        val estimatedPages = (totalChars / 1550).coerceAtLeast(1)
-
-        val updated = existing.copy(
-            sha256 = newSha256,
-            format = meta.format.name,
-            title = meta.title,
-            subtitle = meta.subtitle,
-            annotation = meta.annotation,
-            lang = meta.lang,
-            publishYear = meta.publishYear,
-            publisher = meta.publisher,
-            city = meta.city,
-            translatorsCsv = meta.translators.map { it.fullName }.filter { it.isNotEmpty() }.joinToString(", "),
-            isbn = meta.isbn,
-            seriesId = seriesId,
-            seriesName = meta.seriesName,
-            seriesNumber = meta.seriesNumber,
-            genresCsv = meta.genres.joinToString(","),
-            keywordsCsv = meta.keywords.joinToString(","),
-            filePath = storedFile.absolutePath,
+        val updated = buildUpdatedBookEntityForInPlaceReload(
+            existing = existing,
+            newSha256 = newSha256,
+            storedFile = storedFile,
             originalFileName = originalFileName,
-            fileSizeBytes = storedFile.length(),
             coverPath = coverPath,
-            totalChars = totalChars,
-            estimatedPages = estimatedPages,
-            sourceUri = sourceMeta?.uriString ?: existing.sourceUri,
-            sourceLastModified = sourceMeta?.lastModified ?: existing.sourceLastModified,
-            sourceSize = sourceMeta?.size ?: existing.sourceSize,
-            contentRevision = existing.contentRevision + 1,
+            document = document,
+            seriesId = seriesId,
+            sourceMeta = sourceMeta,
         )
         dao.updateBook(updated)
         dao.deleteBookAuthorRefs(existing.id)
@@ -743,6 +722,49 @@ class BookImportManager(
     }
 
     companion object {
+        internal fun buildUpdatedBookEntityForInPlaceReload(
+            existing: BookEntity,
+            newSha256: String,
+            storedFile: File,
+            originalFileName: String,
+            coverPath: String?,
+            document: BookDocument,
+            seriesId: String?,
+            sourceMeta: SourceFileMeta?,
+        ): BookEntity {
+            val meta = document.metadata
+            val totalChars = document.totalChars
+            val estimatedPages = (totalChars / 1550).coerceAtLeast(1)
+            return existing.copy(
+                sha256 = newSha256,
+                format = meta.format.name,
+                title = meta.title,
+                subtitle = meta.subtitle,
+                annotation = meta.annotation,
+                lang = meta.lang,
+                publishYear = meta.publishYear,
+                publisher = meta.publisher,
+                city = meta.city,
+                translatorsCsv = meta.translators.map { it.fullName }.filter { it.isNotEmpty() }.joinToString(", "),
+                isbn = meta.isbn,
+                seriesId = seriesId,
+                seriesName = meta.seriesName,
+                seriesNumber = meta.seriesNumber,
+                genresCsv = meta.genres.joinToString(","),
+                keywordsCsv = meta.keywords.joinToString(","),
+                filePath = storedFile.absolutePath,
+                originalFileName = originalFileName,
+                fileSizeBytes = storedFile.length(),
+                coverPath = coverPath,
+                totalChars = totalChars,
+                estimatedPages = estimatedPages,
+                sourceUri = sourceMeta?.uriString ?: existing.sourceUri,
+                sourceLastModified = sourceMeta?.lastModified ?: existing.sourceLastModified,
+                sourceSize = sourceMeta?.size ?: existing.sourceSize,
+                contentRevision = existing.contentRevision + 1,
+            )
+        }
+
         fun isSupportedBookFileName(name: String): Boolean {
             val lower = name.trim().lowercase()
             return lower.endsWith(".fb2") ||
