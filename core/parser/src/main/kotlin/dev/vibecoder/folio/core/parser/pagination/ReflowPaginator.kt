@@ -1,9 +1,6 @@
 package dev.vibecoder.folio.core.parser.pagination
 
 import android.graphics.Typeface
-import android.graphics.text.LineBreaker
-import android.text.Layout
-import android.text.StaticLayout
 import android.text.TextPaint
 import dev.vibecoder.folio.core.domain.BlockNode
 import dev.vibecoder.folio.core.domain.BookDocument

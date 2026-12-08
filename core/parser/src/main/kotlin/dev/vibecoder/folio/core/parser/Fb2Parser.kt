@@ -19,8 +19,6 @@ import dev.vibecoder.folio.core.domain.TableCell
 import dev.vibecoder.folio.core.domain.TableRow
 import dev.vibecoder.folio.core.domain.TocEntry
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.util.Base64

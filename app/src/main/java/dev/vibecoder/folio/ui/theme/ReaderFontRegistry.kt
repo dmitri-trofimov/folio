@@ -252,7 +252,7 @@ class ReaderFontRegistry(private val context: Context) {
             italic -> "italic"
             else -> "regular"
         }
-        return Typeface.createFromAsset(context.assets, "fonts/${prefix}_${suffix}.ttf")
+        return Typeface.createFromAsset(context.assets, "fonts/${prefix}_$suffix.ttf")
     }
 
     private fun loadVariableAssetPair(prefix: String, bold: Boolean, italic: Boolean): Typeface {

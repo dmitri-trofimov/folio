@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import dev.vibecoder.folio.core.data.db.AuthorEntity
 import dev.vibecoder.folio.core.data.db.BookAuthorCrossRef
@@ -273,7 +274,7 @@ class BookImportManager(
         // Fast lock-free stat check first (< 1-3ms)
         val initialEntity = dao.getBookById(bookId)?.book ?: return@withContext false
         val initialUri = when {
-            !initialEntity.sourceUri.isNullOrBlank() -> Uri.parse(initialEntity.sourceUri)
+            !initialEntity.sourceUri.isNullOrBlank() -> initialEntity.sourceUri.toUri()
             allowWatchedFolderLink && initialEntity.originalFileName.isNotBlank() ->
                 findFileInWatchedFolders(initialEntity.originalFileName)
             else -> null
@@ -291,7 +292,7 @@ class BookImportManager(
 
         mutationMutex.withLock {
             val entity = dao.getBookById(bookId)?.book ?: return@withLock false
-            val resolvedUri = if (!entity.sourceUri.isNullOrBlank()) Uri.parse(entity.sourceUri) else initialUri
+            val resolvedUri = if (!entity.sourceUri.isNullOrBlank()) entity.sourceUri.toUri() else initialUri
             val meta = querySourceMeta(resolvedUri) ?: return@withLock false
 
             if (!entity.sourceUri.isNullOrBlank() &&
@@ -454,7 +455,7 @@ class BookImportManager(
         var totalMatched = 0
         val updatedIds = mutableListOf<String>()
         for (folder in dao.getAllWatchedFolders()) {
-            val uri = Uri.parse(folder.treeUri)
+            val uri = folder.treeUri.toUri()
             val tree = DocumentFile.fromTreeUri(context, uri) ?: continue
             val sub = scanDocumentTreeRecursive(tree)
             newlyImported += sub.newlyImported
@@ -508,7 +509,7 @@ class BookImportManager(
 
     private suspend fun findFileInWatchedFolders(targetFileName: String): Uri? {
         for (folder in dao.getAllWatchedFolders()) {
-            val tree = runCatching { DocumentFile.fromTreeUri(context, Uri.parse(folder.treeUri)) }.getOrNull()
+            val tree = runCatching { DocumentFile.fromTreeUri(context, folder.treeUri.toUri()) }.getOrNull()
                 ?: continue
             val found = findFileInTreeRecursive(tree, targetFileName)
             if (found != null) return found

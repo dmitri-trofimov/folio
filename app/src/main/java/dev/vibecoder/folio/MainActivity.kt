@@ -3,7 +3,7 @@ package dev.vibecoder.folio
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -29,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,10 +45,6 @@ import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.LibraryBook
 import dev.vibecoder.folio.core.domain.SortOption
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import dev.vibecoder.folio.ui.FolioViewModel
 import dev.vibecoder.folio.ui.UiMessageEvent
 import dev.vibecoder.folio.ui.components.AssignBookToShelvesDialog
@@ -71,6 +69,10 @@ import dev.vibecoder.folio.ui.screens.reader.ReaderScreen
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
 import dev.vibecoder.folio.ui.theme.FolioTheme
 import dev.vibecoder.folio.ui.theme.ReaderPalettes
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 class MainActivity : AppCompatActivity() {
 
@@ -88,7 +90,10 @@ class MainActivity : AppCompatActivity() {
             statusBarStyle = transparentBarStyle,
             navigationBarStyle = transparentBarStyle,
         )
-        window.isStatusBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.isStatusBarContrastEnforced = false
+        }
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
 
@@ -102,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 isEink = isEink,
                 systemDark = isSystemNight,
             ).pageBackground.toArgb()
-            window.setBackgroundDrawable(ColorDrawable(resolvedBg))
+            window.setBackgroundDrawable(resolvedBg.toDrawable())
         }
 
         setContent {
@@ -166,6 +171,7 @@ class MainActivity : AppCompatActivity() {
 @Composable
 fun FolioAppRoot(vm: FolioViewModel) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val backStack by vm.backStack.collectAsStateWithLifecycle()
 
     val fontPickerLauncher = rememberLauncherForActivityResult(
@@ -177,15 +183,15 @@ fun FolioAppRoot(vm: FolioViewModel) {
     }
 
     // Toast feedback for imports, bookmarks & hot-reload/cache actions
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, resources) {
         vm.uiEvents.collect { event ->
             val msg = when (event) {
-                is UiMessageEvent.ImportedBooks -> context.getString(R.string.toast_imported_count, event.count)
-                is UiMessageEvent.ImportFailed -> context.getString(R.string.toast_import_failed, event.fileName)
-                UiMessageEvent.BookmarkAdded -> context.getString(R.string.toast_bookmark_added)
-                UiMessageEvent.BookmarkRemoved -> context.getString(R.string.toast_bookmark_removed)
-                UiMessageEvent.CacheCleared -> context.getString(R.string.toast_cache_cleared)
-                is UiMessageEvent.BookReloaded -> context.getString(R.string.toast_book_reloaded, event.count)
+                is UiMessageEvent.ImportedBooks -> resources.getQuantityString(R.plurals.toast_imported_count, event.count, event.count)
+                is UiMessageEvent.ImportFailed -> resources.getString(R.string.toast_import_failed, event.fileName)
+                UiMessageEvent.BookmarkAdded -> resources.getString(R.string.toast_bookmark_added)
+                UiMessageEvent.BookmarkRemoved -> resources.getString(R.string.toast_bookmark_removed)
+                UiMessageEvent.CacheCleared -> resources.getString(R.string.toast_cache_cleared)
+                is UiMessageEvent.BookReloaded -> resources.getQuantityString(R.plurals.toast_book_reloaded, event.count, event.count)
             }
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
@@ -278,7 +284,10 @@ private fun FolioLibraryShell(
     // Keep system bars transparent (no OS contrast scrim) with icon polarity matching the active app theme
     LaunchedEffect(colors.isDark, isBookCardScreen) {
         val activity = context as? Activity ?: return@LaunchedEffect
-        activity.window.isStatusBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            activity.window.isStatusBarContrastEnforced = false
+        }
         activity.window.isNavigationBarContrastEnforced = false
         val controller = WindowCompat.getInsetsController(activity.window, view)
         controller.isAppearanceLightStatusBars = !colors.isDark && !isBookCardScreen

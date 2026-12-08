@@ -30,6 +30,7 @@ class ReaderStartupCacheStore(context: Context) {
     private val paginationDir: File = File(cacheRoot, "folio_pagination_cache")
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val snapshotWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
@@ -41,6 +42,7 @@ class ReaderStartupCacheStore(context: Context) {
     private val inFlightPaginationLoads = HashMap<String, Deferred<PaginatedBook?>>()
 
     private val snapshotLock = Any()
+
     @Volatile
     var latestSnapshot: InstantStartupSnapshot? = null
         private set
@@ -304,7 +306,7 @@ class ReaderStartupCacheStore(context: Context) {
     private fun paginationCacheFile(bookId: String, configHash: String): File {
         val safeBook = sanitizeId(bookId)
         val hashHex = shortSha256(configHash)
-        return File(paginationDir, "v1_${safeBook}_${hashHex}.pbin")
+        return File(paginationDir, "v1_${safeBook}_$hashHex.pbin")
     }
 
     private fun pruneDiskCacheLocked() {

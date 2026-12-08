@@ -10,7 +10,7 @@ description: >-
 
 # Folio Offline, Localization & Token Guardrails Audit
 
-Run this skill before finishing any UI feature, adding Gradle libraries, or calling `show_apk_installer`.
+> **Note:** Source manifest strips, forbidden dependencies, 100% EN/RU string & plural parity, hardcoded Compose strings, and Material 3 default-purple checks are enforced automatically by `./gradlew verify` (`checkSpecAndInvariants` + `checkMergedManifestInvariants`). Run `audit_folio.py --apk ...` in addition whenever inspecting a final packaged `.apk` binary via `aapt2 dump permissions` before calling `show_apk_installer`.
 
 ## 1. Run the Automated Audit Script
 

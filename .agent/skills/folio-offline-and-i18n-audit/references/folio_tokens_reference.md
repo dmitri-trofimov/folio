@@ -57,5 +57,5 @@ val QuoteHighlightPalette = listOf(
 ```
 
 ## Bundled Fonts Checklist
-- **UI Chrome:** `Golos Text` (`res/font/golos_text_*.ttf`: Regular `400`, Medium `500`, SemiBold `600`, Bold `700`).
+- **UI Chrome:** `Golos Text` (`res/font/golos_text.ttf`, variable weight covering Regular `400`, Medium `500`, SemiBold `600`, Bold `700`).
 - **Reader Typefaces (`assets/fonts/`):** `PT Serif`, `PT Sans`, `Fira Sans`, `FiraGO`, `Source Sans 3`, `Noto Sans`, `Open Sans`, `Atkinson Hyperlegible Next`, `Roboto`, `Merriweather`, `EB Garamond` + user-imported `.ttf`/`.otf`.

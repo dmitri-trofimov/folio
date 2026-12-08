@@ -12,8 +12,8 @@ import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseResult
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.InlineSpan
-import dev.vibecoder.folio.core.domain.PaginationConfig
 import dev.vibecoder.folio.core.domain.PageSliceKind
+import dev.vibecoder.folio.core.domain.PaginationConfig
 import dev.vibecoder.folio.core.domain.SpanStyleType
 import dev.vibecoder.folio.core.domain.StyledText
 import dev.vibecoder.folio.core.domain.TocEntry
@@ -134,8 +134,10 @@ class ReflowPaginatorPropertyTest {
                     val targetPage = book.pages[targetPageIdx]
                     val matchingSlice = targetPage.slices.firstOrNull { slice ->
                         slice.blockIndex == blockIdx &&
-                            ((slice.endOffset > slice.startOffset && charOffset in slice.startOffset until slice.endOffset) ||
-                                (slice.endOffset == slice.startOffset && charOffset == slice.startOffset))
+                            (
+                                (slice.endOffset > slice.startOffset && charOffset in slice.startOffset until slice.endOffset) ||
+                                    (slice.endOffset == slice.startOffset && charOffset == slice.startOffset)
+                                )
                     }
                     assertWithMessage("Locator $locator must exist on resolved page $targetPageIdx for ${book.config.configHash()}")
                         .that(matchingSlice)

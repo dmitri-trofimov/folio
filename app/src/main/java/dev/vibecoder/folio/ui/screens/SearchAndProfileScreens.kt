@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.sp
 import dev.vibecoder.folio.R
 import dev.vibecoder.folio.core.domain.AppLanguage
 import dev.vibecoder.folio.core.domain.AppThemeMode
-import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.Fb2GenreDictionary
 import dev.vibecoder.folio.core.domain.LibraryBook
 import dev.vibecoder.folio.core.domain.QuoteNoteItem
@@ -445,8 +444,9 @@ fun ProfileScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(
-                                R.string.goal_year_progress,
+                            text = pluralStringResource(
+                                R.plurals.goal_year_progress,
+                                readingGoal.annualBookTarget,
                                 finishedThisYear,
                                 readingGoal.annualBookTarget,
                             ),

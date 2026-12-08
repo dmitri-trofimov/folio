@@ -27,7 +27,6 @@ import dev.vibecoder.folio.core.domain.ShelfItem
 import dev.vibecoder.folio.core.domain.SortOption
 import dev.vibecoder.folio.core.domain.WatchedFolderItem
 import dev.vibecoder.folio.core.parser.BookParserEngine
-import dev.vibecoder.folio.core.parser.DirectoryAssetSink
 import dev.vibecoder.folio.core.parser.DomBinaryCache
 import java.io.File
 import java.time.LocalDate

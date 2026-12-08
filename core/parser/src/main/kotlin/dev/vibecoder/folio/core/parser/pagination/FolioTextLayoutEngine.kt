@@ -19,6 +19,7 @@ import android.text.style.StrikethroughSpan
 import android.text.style.SubscriptSpan
 import android.text.style.SuperscriptSpan
 import android.text.style.UnderlineSpan
+import androidx.core.graphics.withTranslation
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.LineJustificationPlanner
 import dev.vibecoder.folio.core.domain.PreparedLayoutText
@@ -68,10 +69,9 @@ class FolioRenderedTextLayout(
     fun draw(canvas: Canvas) {
         for (i in lines.indices) {
             val line = lines[i]
-            canvas.save()
-            canvas.translate(line.indentXPx, line.yTopPx + line.drawOffsetYPx)
-            line.lineLayout.draw(canvas)
-            canvas.restore()
+            canvas.withTranslation(line.indentXPx, line.yTopPx + line.drawOffsetYPx) {
+                line.lineLayout.draw(this)
+            }
         }
     }
 

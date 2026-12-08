@@ -10,14 +10,12 @@
 
     <!-- Mini-Reader Strip -->
     <string name="action_read">Read</string>
-    <string name="cd_mini_reader_cover">Active book cover</string>
 
     <!-- My Books Dashboard -->
     <string name="my_books_title">My Books</string>
     <string name="cd_quick_search">Search library</string>
     <string name="cd_quick_import">Import books</string>
     <string name="reading_goal_set">Set a reading goal</string>
-    <string name="reading_goal_progress">Reading goal: %1$d of %2$d books</string>
     <string name="reading_now_title">Reading Now</string>
     <string name="saved_for_later">Saved for Later</string>
     <string name="my_shelves_title">My Shelves</string>
@@ -40,7 +38,6 @@
     <string name="goal_annual_books_label">Annual target (books)</string>
     <string name="goal_daily_minutes_label">Daily target (minutes)</string>
     <string name="goal_today_progress">Today: %1$d of %2$d min</string>
-    <string name="goal_year_progress">This year: %1$d of %2$d books finished</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
@@ -102,7 +99,6 @@
     <string name="book_info_publisher">Publisher</string>
     <string name="book_info_city">City</string>
     <string name="book_info_isbn">ISBN</string>
-    <string name="book_info_genres">Genres</string>
     <string name="book_info_file">File</string>
     <string name="book_saved_quotes_heading">Saved Quotes</string>
     <string name="unknown_author">Unknown Author</string>
@@ -148,11 +144,9 @@
     <string name="lang_english">English</string>
     <string name="lang_russian">Русский</string>
     <string name="profile_theme_label">App theme</string>
-    <string name="app_theme_system">System</string>
     <string name="app_theme_system_short">System</string>
     <string name="app_theme_light">Light</string>
     <string name="app_theme_dark">Dark</string>
-    <string name="app_theme_eink">E-Ink High Contrast</string>
     <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Import custom reader font (.ttf / .otf)</string>
     <string name="profile_import_books_row">Import book files (.fb2, .fb2.zip, .fbz, .fb3)</string>
@@ -168,10 +162,8 @@
     <string name="cd_reader_bookmark">Toggle bookmark</string>
     <string name="toast_bookmark_added">Bookmark added</string>
     <string name="toast_bookmark_removed">Bookmark removed</string>
-    <string name="toast_imported_count">Imported %1$d book(s)</string>
     <string name="toast_import_failed">Could not open %1$s</string>
     <string name="toast_cache_cleared">Cache cleared</string>
-    <string name="toast_book_reloaded">Updated %1$d book(s)</string>
     <string name="brightness_percent">%1$d%%</string>
 
     <!-- Reader Quick & Full Settings -->
@@ -180,8 +172,6 @@
     <string name="theme_sepia">Sepia</string>
     <string name="theme_grey">Grey</string>
     <string name="theme_black">Black</string>
-    <string name="theme_as_system">System</string>
-    <string name="theme_custom">Custom palette</string>
     <string name="theme_custom_short">Custom</string>
     <string name="font_picker_sample">The quick brown fox jumps over the lazy dog</string>
     <string name="font_picker_badge_aa">Aa</string>
@@ -212,23 +202,16 @@
     <string name="settings_two_columns">Two-column text</string>
     <string name="settings_section_controls">Reading Controls</string>
     <string name="settings_orientation">Orientation</string>
-    <string name="orientation_auto">Auto</string>
     <string name="orientation_auto_short">Auto</string>
-    <string name="orientation_portrait">Portrait</string>
     <string name="orientation_portrait_short">Portrait</string>
-    <string name="orientation_landscape">Landscape</string>
     <string name="orientation_landscape_short">Landscape</string>
     <string name="settings_page_turn_mode">Page turn input</string>
-    <string name="turn_tap_and_swipe">Tap &amp; swipe</string>
     <string name="turn_tap_and_swipe_short">Tap &amp; swipe</string>
-    <string name="turn_tap_only">Tap only</string>
     <string name="turn_tap_only_short">Tap</string>
-    <string name="turn_swipe_only">Swipe only</string>
     <string name="turn_swipe_only_short">Swipe</string>
     <string name="settings_page_animation">Page animation</string>
     <string name="anim_slide">Slide</string>
     <string name="anim_curl">Page curl</string>
-    <string name="anim_none">Instant</string>
     <string name="anim_none_short">None</string>
     <string name="settings_invert_tap_zones">Invert tap zones (left-handed)</string>
     <string name="settings_volume_keys">Use volume buttons to turn pages</string>
@@ -263,7 +246,6 @@
     <string name="action_dictionary">Dictionary</string>
     <string name="note_placeholder">Write your thought or note…</string>
     <string name="footnote_sheet_title">Footnote %1$s</string>
-    <string name="in_book_search_title">Search in Book</string>
     <string name="in_book_search_hint">Find word or phrase…</string>
     <string name="cd_decrease">Decrease</string>
     <string name="cd_increase">Increase</string>
@@ -273,13 +255,21 @@
         <item quantity="one">%1$d book</item>
         <item quantity="other">%1$d books</item>
     </plurals>
-    <plurals name="bookmarks_count">
-        <item quantity="one">%1$d bookmark</item>
-        <item quantity="other">%1$d bookmarks</item>
+    <plurals name="reading_goal_progress">
+        <item quantity="one">Reading goal: %1$d of %2$d book</item>
+        <item quantity="other">Reading goal: %1$d of %2$d books</item>
     </plurals>
-    <plurals name="quotes_count">
-        <item quantity="one">%1$d quote</item>
-        <item quantity="other">%1$d quotes</item>
+    <plurals name="goal_year_progress">
+        <item quantity="one">This year: %1$d of %2$d book finished</item>
+        <item quantity="other">This year: %1$d of %2$d books finished</item>
+    </plurals>
+    <plurals name="toast_imported_count">
+        <item quantity="one">Imported %1$d book</item>
+        <item quantity="other">Imported %1$d books</item>
+    </plurals>
+    <plurals name="toast_book_reloaded">
+        <item quantity="one">Updated %1$d book</item>
+        <item quantity="other">Updated %1$d books</item>
     </plurals>
     <plurals name="search_hits_count">
         <item quantity="one">%1$d match</item>

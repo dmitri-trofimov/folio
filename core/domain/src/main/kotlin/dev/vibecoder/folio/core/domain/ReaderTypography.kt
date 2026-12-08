@@ -255,7 +255,7 @@ object ReaderTypography {
                 continue
             }
 
-            // Interior em-dash or spaced en-dash: [\u00A0 ][—–] 
+            // Interior em-dash or spaced en-dash: [\u00A0 ][—–]
             if (
                 hasContentOnLine &&
                 (ch == ' ' || ch == NBSP) &&

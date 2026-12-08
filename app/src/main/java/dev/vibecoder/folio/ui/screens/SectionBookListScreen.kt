@@ -85,13 +85,13 @@ import dev.vibecoder.folio.ui.theme.FolioTheme
 fun SectionBookListScreen(
     title: String,
     sourceBooks: List<LibraryBook>,
-    defaultSort: SortOption = SortOption.RECENTLY_READ,
     onBack: () -> Unit,
     onOpenBookCard: (LibraryBook) -> Unit,
     onReadBook: (LibraryBook) -> Unit,
     onOpenBookOptions: (LibraryBook) -> Unit,
     onImportBooks: () -> Unit,
     modifier: Modifier = Modifier,
+    defaultSort: SortOption = SortOption.RECENTLY_READ,
 ) {
     val colors = FolioTheme.colors
     var gridMode by rememberSaveable { mutableStateOf(false) }

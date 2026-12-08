@@ -77,8 +77,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +92,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -2316,7 +2315,7 @@ fun TextSelectionHighlightSheet(
     var rangeEnd by remember(fullBlockText, initialEndOffset) {
         mutableIntStateOf(initialEndOffset.coerceIn((rangeStart + 1).coerceAtMost(maxLen), maxLen))
     }
-    var selectedColor by remember { mutableStateOf(initialColorHex) }
+    var selectedColor by remember { mutableLongStateOf(initialColorHex) }
     var noteDraft by remember { mutableStateOf(existingNote.orEmpty()) }
     var showNoteField by remember { mutableStateOf(!existingNote.isNullOrBlank()) }
 

@@ -161,7 +161,10 @@ class FastBinaryCodecTest {
     fun `DomBinaryCache transparently reads legacy GZIP JSON cache and upgrades it to fast binary`() {
         val original = loadFixture("02_win1251_cyrillic.fb2")
         val file = File(tempFolder.root, "v3_legacy.bin")
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = false
+        }
         val payload = json.encodeToString(BookDocument.serializer(), original)
         GZIPOutputStream(file.outputStream().buffered()).bufferedWriter(StandardCharsets.UTF_8).use {
             it.write(payload)

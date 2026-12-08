@@ -10,14 +10,12 @@
 
     <!-- Mini-Reader Strip -->
     <string name="action_read">Читать</string>
-    <string name="cd_mini_reader_cover">Обложка открытой книги</string>
 
     <!-- My Books Dashboard -->
     <string name="my_books_title">Мои книги</string>
     <string name="cd_quick_search">Поиск по библиотеке</string>
     <string name="cd_quick_import">Импорт книг</string>
     <string name="reading_goal_set">Поставить цель чтения</string>
-    <string name="reading_goal_progress">Цель чтения: %1$d из %2$d книг</string>
     <string name="reading_now_title">Читаю сейчас</string>
     <string name="saved_for_later">Отложено</string>
     <string name="my_shelves_title">Мои полки</string>
@@ -40,7 +38,6 @@
     <string name="goal_annual_books_label">Цель на год (книг)</string>
     <string name="goal_daily_minutes_label">Ежедневная цель (минут)</string>
     <string name="goal_today_progress">Сегодня: %1$d из %2$d мин</string>
-    <string name="goal_year_progress">За год прочитано: %1$d из %2$d</string>
     <string name="action_save">Сохранить</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_delete">Удалить</string>
@@ -102,7 +99,6 @@
     <string name="book_info_publisher">Издательство</string>
     <string name="book_info_city">Город</string>
     <string name="book_info_isbn">ISBN</string>
-    <string name="book_info_genres">Жанры</string>
     <string name="book_info_file">Файл</string>
     <string name="book_saved_quotes_heading">Сохранённые цитаты</string>
     <string name="unknown_author">Неизвестный автор</string>
@@ -148,11 +144,9 @@
     <string name="lang_english">English</string>
     <string name="lang_russian">Русский</string>
     <string name="profile_theme_label">Тема приложения</string>
-    <string name="app_theme_system">Как в системе</string>
     <string name="app_theme_system_short">Система</string>
     <string name="app_theme_light">Светлая</string>
     <string name="app_theme_dark">Тёмная</string>
-    <string name="app_theme_eink">E-Ink (высокий контраст)</string>
     <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Импортировать свой шрифт (.ttf / .otf)</string>
     <string name="profile_import_books_row">Импортировать файлы книг (.fb2, .fb2.zip, .fbz, .fb3)</string>
@@ -168,10 +162,8 @@
     <string name="cd_reader_bookmark">Добавить закладку</string>
     <string name="toast_bookmark_added">Закладка добавлена</string>
     <string name="toast_bookmark_removed">Закладка удалена</string>
-    <string name="toast_imported_count">Добавлено книг: %1$d</string>
     <string name="toast_import_failed">Не удалось открыть %1$s</string>
     <string name="toast_cache_cleared">Кэш очищен</string>
-    <string name="toast_book_reloaded">Обновлено книг: %1$d</string>
     <string name="brightness_percent">%1$d%%</string>
 
     <!-- Reader Quick & Full Settings -->
@@ -180,8 +172,6 @@
     <string name="theme_sepia">Сепия</string>
     <string name="theme_grey">Серый</string>
     <string name="theme_black">Чёрный</string>
-    <string name="theme_as_system">Как в системе</string>
-    <string name="theme_custom">Своя цветовая схема</string>
     <string name="theme_custom_short">Своя</string>
     <string name="font_picker_sample">Съешь ещё этих мягких французских булок</string>
     <string name="font_picker_badge_aa">Аа</string>
@@ -212,23 +202,16 @@
     <string name="settings_two_columns">Текст в две колонки</string>
     <string name="settings_section_controls">Управление чтением</string>
     <string name="settings_orientation">Ориентация</string>
-    <string name="orientation_auto">Автоматически</string>
     <string name="orientation_auto_short">Авто</string>
-    <string name="orientation_portrait">Вертикальная</string>
     <string name="orientation_portrait_short">Портрет</string>
-    <string name="orientation_landscape">Горизонтальная</string>
     <string name="orientation_landscape_short">Альбом</string>
     <string name="settings_page_turn_mode">Способ перелистывания</string>
-    <string name="turn_tap_and_swipe">Нажатие и пролистывание</string>
     <string name="turn_tap_and_swipe_short">Тап и свайп</string>
-    <string name="turn_tap_only">Только нажатие</string>
     <string name="turn_tap_only_short">Тап</string>
-    <string name="turn_swipe_only">Только пролистывание</string>
     <string name="turn_swipe_only_short">Свайп</string>
     <string name="settings_page_animation">Анимация перелистывания</string>
     <string name="anim_slide">Сдвиг</string>
     <string name="anim_curl">Листание</string>
-    <string name="anim_none">Без анимации</string>
     <string name="anim_none_short">Нет</string>
     <string name="settings_invert_tap_zones">Инвертировать зоны перелистывания</string>
     <string name="settings_volume_keys">Листание кнопками громкости</string>
@@ -263,7 +246,6 @@
     <string name="action_dictionary">Перевод / Словарь</string>
     <string name="note_placeholder">Введите вашу заметку…</string>
     <string name="footnote_sheet_title">Сноска %1$s</string>
-    <string name="in_book_search_title">Поиск по книге</string>
     <string name="in_book_search_hint">Слово или фраза…</string>
     <string name="cd_decrease">Уменьшить</string>
     <string name="cd_increase">Увеличить</string>
@@ -275,17 +257,29 @@
         <item quantity="many">%1$d книг</item>
         <item quantity="other">%1$d книг</item>
     </plurals>
-    <plurals name="bookmarks_count">
-        <item quantity="one">%1$d закладка</item>
-        <item quantity="few">%1$d закладки</item>
-        <item quantity="many">%1$d закладок</item>
-        <item quantity="other">%1$d закладок</item>
+    <plurals name="reading_goal_progress">
+        <item quantity="one">Цель чтения: %1$d из %2$d книги</item>
+        <item quantity="few">Цель чтения: %1$d из %2$d книг</item>
+        <item quantity="many">Цель чтения: %1$d из %2$d книг</item>
+        <item quantity="other">Цель чтения: %1$d из %2$d книг</item>
     </plurals>
-    <plurals name="quotes_count">
-        <item quantity="one">%1$d цитата</item>
-        <item quantity="few">%1$d цитаты</item>
-        <item quantity="many">%1$d цитат</item>
-        <item quantity="other">%1$d цитат</item>
+    <plurals name="goal_year_progress">
+        <item quantity="one">За год прочитано: %1$d из %2$d книги</item>
+        <item quantity="few">За год прочитано: %1$d из %2$d книг</item>
+        <item quantity="many">За год прочитано: %1$d из %2$d книг</item>
+        <item quantity="other">За год прочитано: %1$d из %2$d книг</item>
+    </plurals>
+    <plurals name="toast_imported_count">
+        <item quantity="one">Добавлена %1$d книга</item>
+        <item quantity="few">Добавлено %1$d книги</item>
+        <item quantity="many">Добавлено %1$d книг</item>
+        <item quantity="other">Добавлено %1$d книг</item>
+    </plurals>
+    <plurals name="toast_book_reloaded">
+        <item quantity="one">Обновлена %1$d книга</item>
+        <item quantity="few">Обновлено %1$d книги</item>
+        <item quantity="many">Обновлено %1$d книг</item>
+        <item quantity="other">Обновлено %1$d книг</item>
     </plurals>
     <plurals name="search_hits_count">
         <item quantity="one">%1$d совпадение</item>

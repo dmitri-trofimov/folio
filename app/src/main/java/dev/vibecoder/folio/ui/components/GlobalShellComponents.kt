@@ -1,5 +1,6 @@
 package dev.vibecoder.folio.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -294,7 +295,10 @@ fun FolioModalBottomSheet(
         SideEffect {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             if (dialogWindow != null) {
-                dialogWindow.isStatusBarContrastEnforced = false
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    @Suppress("DEPRECATION")
+                    dialogWindow.isStatusBarContrastEnforced = false
+                }
                 dialogWindow.isNavigationBarContrastEnforced = false
                 @Suppress("DEPRECATION")
                 dialogWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -616,8 +620,14 @@ fun ReadingGoalBottomSheet(
                         activeTrackColor = colors.brandAccent,
                     ),
                 )
+                val targetBooks = annualBooks.roundToInt()
                 Text(
-                    text = stringResource(R.string.goal_year_progress, finishedThisYear, annualBooks.roundToInt()),
+                    text = pluralStringResource(
+                        R.plurals.goal_year_progress,
+                        targetBooks,
+                        finishedThisYear,
+                        targetBooks,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.contentSecondary,
                 )

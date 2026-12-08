@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -421,7 +420,7 @@ fun BookCardScreen(
                     }
                 }
 
-                //Saved Quotes Preview
+                // Saved Quotes Preview
                 if (quotes.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     Row(

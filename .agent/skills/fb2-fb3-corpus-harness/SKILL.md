@@ -19,8 +19,6 @@ Run [generate_corpus.py](./scripts/generate_corpus.py) to materialize 8 determin
 python d:\Personal\FictionBookReader\.agent\skills\fb2-fb3-corpus-harness\scripts\generate_corpus.py --out d:\Personal\FictionBookReader\core\parser\src\test\resources\corpus
 ```
 
-*(Before the Gradle modules exist, pass `--out` pointing to a scratch or test directory to inspect or push sample books to a connected Android device.)*
-
 ### Generated Fixtures Overview
 | File | Format / Container | Edge Cases Covered |
 | :--- | :--- | :--- |

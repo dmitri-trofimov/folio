@@ -3,6 +3,7 @@ package dev.vibecoder.folio.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
 import androidx.core.os.LocaleListCompat
@@ -442,7 +443,11 @@ class FolioViewModel(
                         )
                     }
                     "seed" -> {
-                        val path = uri.getQueryParameter("dir") ?: "/sdcard/Download/FolioTestBooks"
+                        val defaultDir = java.io.File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            "FolioTestBooks",
+                        ).absolutePath
+                        val path = uri.getQueryParameter("dir") ?: defaultDir
                         importLocalDirectoryForSeed(path)
                     }
                     "book" -> {

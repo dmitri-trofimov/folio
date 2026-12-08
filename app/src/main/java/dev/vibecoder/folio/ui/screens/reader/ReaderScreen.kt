@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Typeface
+import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,42 +86,24 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFontFamilyResolver
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -160,7 +143,6 @@ import dev.vibecoder.folio.core.parser.pagination.FolioTextLayoutEngine
 import dev.vibecoder.folio.core.parser.pagination.HighlightRange
 import dev.vibecoder.folio.core.parser.pagination.ReflowPaginator
 import dev.vibecoder.folio.core.parser.pagination.SmartAndroidLineMeasurer
-import kotlin.math.ceil
 import dev.vibecoder.folio.ui.components.rememberOfflineBitmap
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
 import dev.vibecoder.folio.ui.theme.FolioAppTheme
@@ -169,6 +151,7 @@ import dev.vibecoder.folio.ui.theme.ReaderFontRegistry
 import dev.vibecoder.folio.ui.theme.ReaderPalette
 import dev.vibecoder.folio.ui.theme.ReaderPalettes
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -248,7 +231,7 @@ fun ReaderScreen(
     var scrubOriginPageOneBased by remember { mutableStateOf<Int?>(null) }
     var showBrightnessHud by remember { mutableStateOf(false) }
     var liveDragBrightness by remember { mutableStateOf<Float?>(null) }
-    var hudBrightness by remember { mutableStateOf(settings.customBrightness) }
+    var hudBrightness by remember { mutableFloatStateOf(settings.customBrightness) }
 
     val anyOverlayVisible = showChrome ||
         showQuickSettings ||
@@ -288,7 +271,10 @@ fun ReaderScreen(
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
 
-        activity.window.isStatusBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            activity.window.isStatusBarContrastEnforced = false
+        }
         activity.window.isNavigationBarContrastEnforced = false
 
         val controller = WindowCompat.getInsetsController(activity.window, view)
@@ -379,7 +365,7 @@ fun ReaderScreen(
             val initial = when {
                 rawStatusBarTopPx > 0 -> rawStatusBarTopPx
                 instantPageData != null && instantPageData.statusBarTopPx > 0 -> instantPageData.statusBarTopPx
-                else -> resolveFallbackStatusBarHeightPx(context)
+                else -> resolveFallbackStatusBarHeightPx(view)
             }
             mutableIntStateOf(initial)
         }
@@ -1216,7 +1202,6 @@ fun ReaderScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) { pageIdx ->
                             val page = activePaginated.pages[pageIdx]
-                            val pageOffset = (pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction
 
                             Box(
                                 modifier = Modifier
@@ -1224,6 +1209,8 @@ fun ReaderScreen(
                                     .then(
                                         if (!isEinkMode && settings.pageAnimation == PageAnimationMode.CURL) {
                                             Modifier.graphicsLayer {
+                                                val pageOffset =
+                                                    (pagerState.currentPage - pageIdx) + pagerState.currentPageOffsetFraction
                                                 val clamped = pageOffset.coerceIn(-1f, 1f)
                                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                                 cameraDistance = 16f * density.density
@@ -1585,11 +1572,10 @@ fun ReaderScreen(
     }
 }
 
-private fun resolveFallbackStatusBarHeightPx(context: Context): Int {
-    return runCatching {
-        val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-        if (resId > 0) context.resources.getDimensionPixelSize(resId) else 0
-    }.getOrDefault(0)
+private fun resolveFallbackStatusBarHeightPx(view: android.view.View): Int {
+    return ViewCompat.getRootWindowInsets(view)
+        ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())
+        ?.top ?: 0
 }
 
 private fun readCurrentSystemBrightness(context: Context, fallback: Float): Float {

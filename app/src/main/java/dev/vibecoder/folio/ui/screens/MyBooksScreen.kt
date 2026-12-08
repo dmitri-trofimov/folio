@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
@@ -58,6 +57,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -210,7 +210,12 @@ fun MyBooksScreen(
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = if (readingGoal.isEnabled) {
-                        stringResource(R.string.reading_goal_progress, finishedThisYear, readingGoal.annualBookTarget)
+                        pluralStringResource(
+                            R.plurals.reading_goal_progress,
+                            readingGoal.annualBookTarget,
+                            finishedThisYear,
+                            readingGoal.annualBookTarget,
+                        )
                     } else {
                         stringResource(R.string.reading_goal_set)
                     },
