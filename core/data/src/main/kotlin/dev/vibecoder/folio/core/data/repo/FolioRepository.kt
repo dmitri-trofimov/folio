@@ -561,6 +561,7 @@ class FolioRepository(
                     BookFormatFilter.ALL -> true
                     BookFormatFilter.FB2 -> book.format == BookFormat.FB2
                     BookFormatFilter.FB3 -> book.format == BookFormat.FB3
+                    BookFormatFilter.EPUB -> book.format == BookFormat.EPUB
                 }
                 val progressOk = when (filter.progress) {
                     ReadingProgressFilter.ALL -> true
@@ -606,7 +607,11 @@ class FolioRepository(
             return LibraryBook(
                 id = b.id,
                 sha256 = b.sha256,
-                format = if (b.format.equals("FB3", ignoreCase = true)) BookFormat.FB3 else BookFormat.FB2,
+                format = when {
+                    b.format.equals("FB3", ignoreCase = true) -> BookFormat.FB3
+                    b.format.equals("EPUB", ignoreCase = true) -> BookFormat.EPUB
+                    else -> BookFormat.FB2
+                },
                 title = b.title,
                 subtitle = b.subtitle,
                 authors = authors.map { it.fullName },

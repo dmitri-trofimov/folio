@@ -3,6 +3,8 @@ package dev.vibecoder.folio.core.parser
 import dev.vibecoder.folio.core.domain.AppThemeMode
 import dev.vibecoder.folio.core.domain.AuthorInfo
 import dev.vibecoder.folio.core.domain.BlockNode
+import dev.vibecoder.folio.core.domain.BlockTextAlignment
+import dev.vibecoder.folio.core.domain.BlockTypographyOverride
 import dev.vibecoder.folio.core.domain.BookBody
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookFormat
@@ -19,6 +21,8 @@ import dev.vibecoder.folio.core.domain.PageTurnMode
 import dev.vibecoder.folio.core.domain.PaginatedBook
 import dev.vibecoder.folio.core.domain.PaginationConfig
 import dev.vibecoder.folio.core.domain.PoemStanza
+import dev.vibecoder.folio.core.domain.PublisherBookStyle
+import dev.vibecoder.folio.core.domain.PublisherFontFace
 import dev.vibecoder.folio.core.domain.ReaderSettings
 import dev.vibecoder.folio.core.domain.ReaderThemePreset
 import dev.vibecoder.folio.core.domain.ReflowPage
@@ -43,13 +47,13 @@ import java.nio.charset.StandardCharsets
  */
 object FastBinaryCodec {
     private const val MAGIC_DOM = 0x464C444D // "FLDM"
-    private const val VERSION_DOM = 5
+    private const val VERSION_DOM = 8
 
     private const val MAGIC_PAGINATED = 0x464C5047 // "FLPG"
-    private const val VERSION_PAGINATED = 14
+    private const val VERSION_PAGINATED = 17
 
     private const val MAGIC_SNAPSHOT = 0x464C5353 // "FLSS"
-    private const val VERSION_SNAPSHOT = 14
+    private const val VERSION_SNAPSHOT = 17
 
     private const val IO_BUFFER_BYTES = 64 * 1024
     private const val MAX_SAFE_STRING_BYTES = 32 * 1024 * 1024
@@ -58,6 +62,7 @@ object FastBinaryCodec {
     private val SPAN_TYPES = SpanStyleType.entries
     private val SLICE_KINDS = PageSliceKind.entries
     private val BOOK_FORMATS = BookFormat.entries
+    private val BLOCK_ALIGNS = BlockTextAlignment.entries
     private val APP_THEMES = AppThemeMode.entries
     private val READER_THEMES = ReaderThemePreset.entries
     private val ORIENTATIONS = ScreenOrientationMode.entries
@@ -89,6 +94,7 @@ object FastBinaryCodec {
                 out.writeList(fn.blocks) { out.writeBlockNode(it) }
             }
             out.writeStringMap(document.extractedAssets)
+            out.writeNullablePublisherBookStyle(document.publisherStyle)
         }
     }
 
@@ -122,12 +128,14 @@ object FastBinaryCodec {
                     footnotes[key] = FootnoteBody(id = id, title = title, blocks = blocks)
                 }
                 val extractedAssets = inp.readStringMap()
+                val publisherStyle = inp.readNullablePublisherBookStyle()
                 BookDocument(
                     metadata = metadata,
                     bodies = bodies,
                     toc = toc,
                     footnotes = footnotes,
                     extractedAssets = extractedAssets,
+                    publisherStyle = publisherStyle,
                 )
             }
         }.getOrNull()
@@ -183,6 +191,7 @@ object FastBinaryCodec {
                 out.writeStr(pageData.bookId)
                 out.writeStr(pageData.bookTitle)
                 out.writeStr(pageData.bookLang)
+                out.writeByte(pageData.bookFormat.ordinal)
                 out.writeInt(pageData.bookCoverTitleBlockIndex)
                 out.writePaginationConfig(pageData.paginationConfig)
                 out.writeInt(pageData.statusBarTopPx)
@@ -193,6 +202,7 @@ object FastBinaryCodec {
                 out.writeNullablePage(pageData.prevPage)
                 out.writeNullablePage(pageData.nextPage)
                 out.writeStringMap(pageData.referencedAssets)
+                out.writeList(pageData.publisherFonts) { out.writePublisherFontFace(it) }
             }
         }
     }
@@ -215,6 +225,7 @@ object FastBinaryCodec {
                         bookId = inp.readStr(),
                         bookTitle = inp.readStr(),
                         bookLang = inp.readStr(),
+                        bookFormat = BOOK_FORMATS.getOrElse(inp.readUnsignedByte()) { BookFormat.FB2 },
                         bookCoverTitleBlockIndex = inp.readInt(),
                         paginationConfig = inp.readPaginationConfig(),
                         statusBarTopPx = inp.readInt(),
@@ -225,6 +236,7 @@ object FastBinaryCodec {
                         prevPage = inp.readNullablePage(),
                         nextPage = inp.readNullablePage(),
                         referencedAssets = inp.readStringMap(),
+                        publisherFonts = inp.readList { inp.readPublisherFontFace() },
                     )
                 }
                 InstantStartupSnapshot(
@@ -315,6 +327,86 @@ object FastBinaryCodec {
 
     private fun DataInputStream.readNullableInt(): Int? =
         if (readBoolean()) readInt() else null
+
+    private fun DataOutputStream.writeNullableFloat(v: Float?) {
+        if (v == null) {
+            writeBoolean(false)
+        } else {
+            writeBoolean(true)
+            writeFloat(v)
+        }
+    }
+
+    private fun DataInputStream.readNullableFloat(): Float? =
+        if (readBoolean()) readFloat() else null
+
+    private fun DataOutputStream.writePublisherFontFace(ff: PublisherFontFace) {
+        writeStr(ff.family)
+        writeStr(ff.assetId)
+        writeBoolean(ff.bold)
+        writeBoolean(ff.italic)
+    }
+
+    private fun DataInputStream.readPublisherFontFace(): PublisherFontFace = PublisherFontFace(
+        family = readStr(),
+        assetId = readStr(),
+        bold = readBoolean(),
+        italic = readBoolean(),
+    )
+
+    private fun DataOutputStream.writeNullableBlockTypography(style: BlockTypographyOverride?) {
+        if (style == null) {
+            writeBoolean(false)
+            return
+        }
+        writeBoolean(true)
+        writeNullableStr(style.fontFamily)
+        writeByte(style.textAlign.ordinal)
+        writeNullableFloat(style.fontScale)
+        writeNullableFloat(style.lineHeightMultiplier)
+        writeNullableFloat(style.firstLineIndentEm)
+        writeNullableFloat(style.topMarginEm)
+        writeNullableFloat(style.bottomMarginEm)
+    }
+
+    private fun DataInputStream.readNullableBlockTypography(): BlockTypographyOverride? {
+        if (!readBoolean()) return null
+        return BlockTypographyOverride(
+            fontFamily = readNullableStr(),
+            textAlign = BLOCK_ALIGNS.getOrElse(readUnsignedByte()) { BlockTextAlignment.DEFAULT },
+            fontScale = readNullableFloat(),
+            lineHeightMultiplier = readNullableFloat(),
+            firstLineIndentEm = readNullableFloat(),
+            topMarginEm = readNullableFloat(),
+            bottomMarginEm = readNullableFloat(),
+        )
+    }
+
+    private fun DataOutputStream.writeNullablePublisherBookStyle(style: PublisherBookStyle?) {
+        if (style == null) {
+            writeBoolean(false)
+            return
+        }
+        writeBoolean(true)
+        writeNullableStr(style.defaultBodyFontFamily)
+        writeNullableStr(style.defaultHeadingFontFamily)
+        writeNullableFloat(style.defaultLineHeightMultiplier)
+        writeNullableFloat(style.defaultFirstLineIndentEm)
+        writeByte(style.defaultTextAlign.ordinal)
+        writeList(style.fontFaces) { writePublisherFontFace(it) }
+    }
+
+    private fun DataInputStream.readNullablePublisherBookStyle(): PublisherBookStyle? {
+        if (!readBoolean()) return null
+        return PublisherBookStyle(
+            defaultBodyFontFamily = readNullableStr(),
+            defaultHeadingFontFamily = readNullableStr(),
+            defaultLineHeightMultiplier = readNullableFloat(),
+            defaultFirstLineIndentEm = readNullableFloat(),
+            defaultTextAlign = BLOCK_ALIGNS.getOrElse(readUnsignedByte()) { BlockTextAlignment.DEFAULT },
+            fontFaces = readList { readPublisherFontFace() },
+        )
+    }
 
     private fun DataInputStream.readSafeCount(): Int {
         val count = readInt()
@@ -487,11 +579,14 @@ object FastBinaryCodec {
                 writeStyledText(node.content)
                 writeBoolean(node.pageBreakBefore)
                 writeBoolean(node.pageBreakAfter)
+                writeNullableBlockTypography(node.publisherStyle)
             }
             is BlockNode.SubtitleBlock -> {
                 writeByte(1)
                 writeStyledText(node.content)
                 writeBoolean(node.inCite)
+                writeBoolean(node.pageBreakBefore)
+                writeNullableBlockTypography(node.publisherStyle)
             }
             is BlockNode.ParagraphBlock -> {
                 writeByte(2)
@@ -500,12 +595,15 @@ object FastBinaryCodec {
                 if (node.indentFirstLine) flags = flags or 1
                 if (node.isCodeBlockLine) flags = flags or 2
                 if (node.isBulletItem) flags = flags or 4
+                if (node.pageBreakBefore) flags = flags or 8
                 writeByte(flags)
+                writeNullableBlockTypography(node.publisherStyle)
             }
             is BlockNode.EpigraphBlock -> {
                 writeByte(3)
                 writeList(node.paragraphs) { writeStyledText(it) }
                 writeNullableStyledText(node.author)
+                writeBoolean(node.pageBreakBefore)
             }
             is BlockNode.PoemBlock -> {
                 writeByte(4)
@@ -514,28 +612,47 @@ object FastBinaryCodec {
                     writeList(stanza.verses) { writeStyledText(it) }
                 }
                 writeNullableStyledText(node.author)
+                writeBoolean(node.pageBreakBefore)
             }
             is BlockNode.QuoteBlock -> {
                 writeByte(5)
                 writeList(node.paragraphs) { writeStyledText(it) }
                 writeNullableStyledText(node.author)
+                writeBoolean(node.pageBreakBefore)
+                writeNullableBlockTypography(node.publisherStyle)
             }
             is BlockNode.ListBlock -> {
                 writeByte(6)
                 writeBoolean(node.ordered)
                 writeList(node.items) { writeStyledText(it) }
+                writeBoolean(node.pageBreakBefore)
             }
             is BlockNode.TableBlock -> {
                 writeByte(7)
                 writeList(node.rows) { writeTableRow(it) }
+                writeBoolean(node.pageBreakBefore)
             }
             is BlockNode.ImageBlock -> {
                 writeByte(8)
                 writeStr(node.imageId)
                 writeNullableStr(node.caption)
+                writeBoolean(node.pageBreakBefore)
             }
             BlockNode.EmptyLineBlock -> {
                 writeByte(9)
+            }
+            is BlockNode.CalloutBlock -> {
+                writeByte(10)
+                writeNullableStyledText(node.kicker)
+                writeList(node.paragraphs) { writeStyledText(it) }
+                writeBoolean(node.pageBreakBefore)
+                writeNullableBlockTypography(node.publisherStyle)
+            }
+            is BlockNode.FormulaBlock -> {
+                writeByte(11)
+                writeList(node.paragraphs) { writeStyledText(it) }
+                writeBoolean(node.pageBreakBefore)
+                writeNullableBlockTypography(node.publisherStyle)
             }
         }
     }
@@ -548,10 +665,13 @@ object FastBinaryCodec {
                 content = readStyledText(),
                 pageBreakBefore = readBoolean(),
                 pageBreakAfter = readBoolean(),
+                publisherStyle = readNullableBlockTypography(),
             )
             1 -> BlockNode.SubtitleBlock(
                 content = readStyledText(),
                 inCite = readBoolean(),
+                pageBreakBefore = readBoolean(),
+                publisherStyle = readNullableBlockTypography(),
             )
             2 -> {
                 val content = readStyledText()
@@ -561,33 +681,53 @@ object FastBinaryCodec {
                     indentFirstLine = (flags and 1) != 0,
                     isCodeBlockLine = (flags and 2) != 0,
                     isBulletItem = (flags and 4) != 0,
+                    pageBreakBefore = (flags and 8) != 0,
+                    publisherStyle = readNullableBlockTypography(),
                 )
             }
             3 -> BlockNode.EpigraphBlock(
                 paragraphs = readList { readStyledText() },
                 author = readNullableStyledText(),
+                pageBreakBefore = readBoolean(),
             )
             4 -> BlockNode.PoemBlock(
                 title = readNullableStyledText(),
                 stanzas = readList { PoemStanza(verses = readList { readStyledText() }) },
                 author = readNullableStyledText(),
+                pageBreakBefore = readBoolean(),
             )
             5 -> BlockNode.QuoteBlock(
                 paragraphs = readList { readStyledText() },
                 author = readNullableStyledText(),
+                pageBreakBefore = readBoolean(),
+                publisherStyle = readNullableBlockTypography(),
             )
             6 -> BlockNode.ListBlock(
                 ordered = readBoolean(),
                 items = readList { readStyledText() },
+                pageBreakBefore = readBoolean(),
             )
             7 -> BlockNode.TableBlock(
                 rows = readList { readTableRow() },
+                pageBreakBefore = readBoolean(),
             )
             8 -> BlockNode.ImageBlock(
                 imageId = readStr(),
                 caption = readNullableStr(),
+                pageBreakBefore = readBoolean(),
             )
             9 -> BlockNode.EmptyLineBlock
+            10 -> BlockNode.CalloutBlock(
+                kicker = readNullableStyledText(),
+                paragraphs = readList { readStyledText() },
+                pageBreakBefore = readBoolean(),
+                publisherStyle = readNullableBlockTypography(),
+            )
+            11 -> BlockNode.FormulaBlock(
+                paragraphs = readList { readStyledText() },
+                pageBreakBefore = readBoolean(),
+                publisherStyle = readNullableBlockTypography(),
+            )
             else -> error("Unknown BlockNode tag")
         }
     }
@@ -605,6 +745,7 @@ object FastBinaryCodec {
         if (cfg.justified) flags = flags or 1
         if (cfg.hyphenation) flags = flags or 2
         if (cfg.twoColumns) flags = flags or 4
+        if (cfg.usePublisherTypography) flags = flags or 8
         writeByte(flags)
         writeStr(cfg.lang)
     }
@@ -632,6 +773,7 @@ object FastBinaryCodec {
             justified = (flags and 1) != 0,
             hyphenation = (flags and 2) != 0,
             twoColumns = (flags and 4) != 0,
+            usePublisherTypography = (flags and 8) != 0,
             lang = lang,
         )
     }
@@ -654,7 +796,9 @@ object FastBinaryCodec {
         if (s.startsParagraph) flags = flags or 32
         if (s.listOrdered) flags = flags or 64
         if (s.endsWithAutoHyphen) flags = flags or 128
-        writeByte(flags)
+        if (s.isContainerStart) flags = flags or 256
+        if (s.isContainerEnd) flags = flags or 512
+        writeShort(flags)
         writeNullableStr(s.listMarker)
         writeInt(s.listMarkerPrefixLen)
         writeInt(s.listMarkerSlotPx)
@@ -669,6 +813,11 @@ object FastBinaryCodec {
         writeNullableStr(s.imageCaption)
         writeInt(s.imageHeightPx)
         writeList(s.tableRows) { writeTableRow(it) }
+        writeNullableStr(s.overrideFontFamily)
+        writeByte(s.overrideAlign.ordinal)
+        writeNullableFloat(s.overrideFontScale)
+        writeNullableFloat(s.overrideLineHeightMultiplier)
+        writeNullableFloat(s.overrideFirstLineIndentEm)
     }
 
     private fun DataInputStream.readPageSlice(): PageElementSlice {
@@ -680,7 +829,7 @@ object FastBinaryCodec {
         val spans = readList { readInlineSpan() }
         val kind = SLICE_KINDS.getOrElse(readUnsignedByte()) { PageSliceKind.PARAGRAPH }
         val depth = readInt()
-        val flags = readUnsignedByte()
+        val flags = readUnsignedShort()
         val listMarker = readNullableStr()
         val listMarkerPrefixLen = readInt()
         val listMarkerSlotPx = readInt()
@@ -695,6 +844,11 @@ object FastBinaryCodec {
         val imageCaption = readNullableStr()
         val imageHeightPx = readInt()
         val tableRows = readList { readTableRow() }
+        val overrideFontFamily = readNullableStr()
+        val overrideAlign = BLOCK_ALIGNS.getOrElse(readUnsignedByte()) { BlockTextAlignment.DEFAULT }
+        val overrideFontScale = readNullableFloat()
+        val overrideLineHeightMultiplier = readNullableFloat()
+        val overrideFirstLineIndentEm = readNullableFloat()
         return PageElementSlice(
             bodyIndex = bodyIndex,
             blockIndex = blockIndex,
@@ -711,6 +865,8 @@ object FastBinaryCodec {
             continuesOnNextPage = (flags and 16) != 0,
             endsWithAutoHyphen = (flags and 128) != 0,
             startsParagraph = (flags and 32) != 0,
+            isContainerStart = (flags and 256) != 0,
+            isContainerEnd = (flags and 512) != 0,
             listMarker = listMarker,
             listMarkerPrefixLen = listMarkerPrefixLen,
             listMarkerSlotPx = listMarkerSlotPx,
@@ -726,6 +882,11 @@ object FastBinaryCodec {
             imageCaption = imageCaption,
             imageHeightPx = imageHeightPx,
             tableRows = tableRows,
+            overrideFontFamily = overrideFontFamily,
+            overrideAlign = overrideAlign,
+            overrideFontScale = overrideFontScale,
+            overrideLineHeightMultiplier = overrideLineHeightMultiplier,
+            overrideFirstLineIndentEm = overrideFirstLineIndentEm,
         )
     }
 
@@ -784,6 +945,7 @@ object FastBinaryCodec {
         if (s.showStatusBar) flags = flags or (1 shl 9)
         if (s.showBookTitle) flags = flags or (1 shl 10)
         if (s.showProgressBar) flags = flags or (1 shl 11)
+        if (s.usePublisherTypography) flags = flags or (1 shl 12)
         writeInt(flags)
     }
 
@@ -811,6 +973,7 @@ object FastBinaryCodec {
             justified = (flags and (1 shl 0)) != 0,
             hyphenation = (flags and (1 shl 1)) != 0,
             twoColumns = (flags and (1 shl 2)) != 0,
+            usePublisherTypography = (flags and (1 shl 12)) != 0,
             verticalScroll = (flags and (1 shl 3)) != 0,
             orientation = orientation,
             pageTurnMode = pageTurnMode,

@@ -170,11 +170,15 @@ object FolioTextLayoutEngine {
         lang: String,
         textColorArgb: Int,
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)?,
+        letterSpacingEm: Float = 0f,
     ): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         textSize = fontSizePx
         color = textColorArgb
         textLocale = Locale.forLanguageTag(lang.ifBlank { "en" })
         typeface = resolveTypeface(fontFamily, bold, italic, monospace, typefaceResolver)
+        if (letterSpacingEm != 0f) {
+            letterSpacing = letterSpacingEm
+        }
     }
 
     /**
@@ -202,6 +206,7 @@ object FolioTextLayoutEngine {
         highlights: List<HighlightRange> = emptyList(),
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
         alignEnd: Boolean = false,
+        letterSpacingEm: Float = 0f,
     ): Pass1LayoutResult {
         val safeWidth = widthPx.coerceAtLeast(64)
         val basePaint = buildTextPaint(
@@ -213,6 +218,7 @@ object FolioTextLayoutEngine {
             lang = lang,
             textColorArgb = textColorArgb,
             typefaceResolver = typefaceResolver,
+            letterSpacingEm = letterSpacingEm,
         )
 
         val rawText = prepared.text
@@ -244,6 +250,7 @@ object FolioTextLayoutEngine {
                 textColorArgb = textColorArgb,
                 basePaint = basePaint,
                 typefaceResolver = typefaceResolver,
+                letterSpacingEm = letterSpacingEm,
             )
             return Pass1LayoutResult(
                 basePaint = basePaint,
@@ -327,6 +334,7 @@ object FolioTextLayoutEngine {
         textColorArgb: Int,
         basePaint: TextPaint,
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)?,
+        letterSpacingEm: Float = 0f,
     ): List<Pass1LineRange> {
         val len = text.length
         if (len == 0) return listOf(Pass1LineRange(0, 0, 0, hasAutoHyphen = false))
@@ -400,6 +408,7 @@ object FolioTextLayoutEngine {
                     lang = lang,
                     textColorArgb = textColorArgb,
                     typefaceResolver = typefaceResolver,
+                    letterSpacingEm = letterSpacingEm,
                 )
                 ceil(p.measureText("-"))
             }
@@ -722,6 +731,7 @@ object FolioTextLayoutEngine {
         highlights: List<HighlightRange> = emptyList(),
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
         alignEnd: Boolean = false,
+        letterSpacingEm: Float = 0f,
     ): FolioRenderedTextLayout {
         val safeWidth = widthPx.coerceAtLeast(64)
         val safeLineH = lineHeightPx.coerceAtLeast(12)
@@ -760,6 +770,7 @@ object FolioTextLayoutEngine {
             highlights = highlights,
             typefaceResolver = typefaceResolver,
             alignEnd = alignEnd,
+            letterSpacingEm = letterSpacingEm,
         )
 
         val basePaint = pass1Result.basePaint
@@ -784,6 +795,7 @@ object FolioTextLayoutEngine {
                 lang = lang,
                 textColorArgb = textColorArgb,
                 typefaceResolver = typefaceResolver,
+                letterSpacingEm = letterSpacingEm,
             )
         }
         val baseStyleMask = (if (bold) 1 else 0) or (if (italic) 2 else 0) or (if (monospace) 4 else 0)
@@ -911,7 +923,7 @@ object FolioTextLayoutEngine {
 
                     if (plan.letterSpacingEm > 0f) {
                         activeLinePaint = TextPaint(basePaint).apply {
-                            letterSpacing = plan.letterSpacingEm
+                            letterSpacing = letterSpacingEm + plan.letterSpacingEm
                         }
                     }
                 }
@@ -1146,7 +1158,7 @@ object FolioTextLayoutEngine {
                     sb.setSpan(RelativeSizeSpan(FOOTNOTE_RELATIVE_SIZE), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     sb.setSpan(ForegroundColorSpan(linkColorArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                SpanStyleType.LINK -> {
+                SpanStyleType.LINK, SpanStyleType.INTERNAL_LINK -> {
                     sb.setSpan(UnderlineSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     sb.setSpan(ForegroundColorSpan(linkColorArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }

@@ -24,6 +24,7 @@ class DirectoryAssetSink(private val directory: File) : AssetSink {
 class BookParserEngine(
     private val fb2Parser: Fb2Parser = Fb2Parser(),
     private val fb3Parser: Fb3Parser = Fb3Parser(),
+    private val epubParser: EpubParser = EpubParser(),
 ) {
 
     fun parseBytes(rawBytes: ByteArray, assetSink: AssetSink = DiscardAssetSink): BookParseResult {
@@ -42,10 +43,17 @@ class BookParserEngine(
         if (!file.exists() || !file.isFile) {
             return BookParseResult.Error(BookParseError.IoFailure("File does not exist: ${file.path}"))
         }
+        val sink = if (assetOutputDir != null) DirectoryAssetSink(assetOutputDir) else DiscardAssetSink
+        if (file.name.endsWith(".epub", ignoreCase = true)) {
+            val head = ByteArray(4)
+            val readCount = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(-1)
+            if (readCount == 4 && isPkZipMagic(head)) {
+                return epubParser.parseFile(file, sink)
+            }
+        }
         val bytes = runCatching { file.readBytes() }.getOrElse {
             return BookParseResult.Error(BookParseError.IoFailure("Failed to read ${file.name}: ${it.message}"))
         }
-        val sink = if (assetOutputDir != null) DirectoryAssetSink(assetOutputDir) else DiscardAssetSink
         return parseBytes(bytes, sink)
     }
 
@@ -58,9 +66,12 @@ class BookParserEngine(
     }
 
     private fun parseZipContainer(zipBytes: ByteArray, assetSink: AssetSink): BookParseResult {
+        var isEpubContainer = false
+        var hasOpfFile = false
         var hasContentTypes = false
         var hasFb3RelOrPart = false
         var firstFb2Bytes: ByteArray? = null
+        var firstNestedEpubBytes: ByteArray? = null
 
         try {
             ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
@@ -70,6 +81,18 @@ class BookParserEngine(
                         val normName = OpcPathNormalizer.normalizePosix(entry.name.removePrefix("/"))
                         val lower = normName.lowercase()
                         when {
+                            lower == "meta-inf/container.xml" -> {
+                                isEpubContainer = true
+                            }
+                            lower == "mimetype" -> {
+                                val mime = String(zis.readBytes(), StandardCharsets.US_ASCII).trim()
+                                if (mime.equals("application/epub+zip", ignoreCase = true)) {
+                                    isEpubContainer = true
+                                }
+                            }
+                            lower.endsWith(".opf") -> {
+                                hasOpfFile = true
+                            }
                             normName.equals("[Content_Types].xml", ignoreCase = true) -> {
                                 hasContentTypes = true
                             }
@@ -90,6 +113,12 @@ class BookParserEngine(
                                 !lower.substringAfterLast('/').startsWith(".") -> {
                                 firstFb2Bytes = zis.readBytes()
                             }
+                            firstNestedEpubBytes == null &&
+                                lower.endsWith(".epub") &&
+                                !lower.startsWith("__macosx/") &&
+                                !lower.substringAfterLast('/').startsWith(".") -> {
+                                firstNestedEpubBytes = zis.readBytes()
+                            }
                         }
                     }
                     zis.closeEntry()
@@ -101,16 +130,25 @@ class BookParserEngine(
             )
         }
 
+        if (isEpubContainer || (hasOpfFile && !hasFb3RelOrPart)) {
+            return epubParser.parse(zipBytes, assetSink)
+        }
+
         if (hasContentTypes && hasFb3RelOrPart) {
             return fb3Parser.parse(zipBytes, assetSink)
         }
 
-        val fb2Payload = firstFb2Bytes
-            ?: return BookParseResult.Error(
-                BookParseError.UnsupportedContainer("ZIP archive contains neither an FB3 OPC package nor an .fb2 entry"),
-            )
+        if (firstFb2Bytes != null) {
+            return fb2Parser.parse(firstFb2Bytes!!, assetSink)
+        }
 
-        return fb2Parser.parse(fb2Payload, assetSink)
+        if (firstNestedEpubBytes != null) {
+            return epubParser.parse(firstNestedEpubBytes!!, assetSink)
+        }
+
+        return BookParseResult.Error(
+            BookParseError.UnsupportedContainer("ZIP archive contains no supported EPUB, FB3, or FB2 book"),
+        )
     }
 
     companion object {

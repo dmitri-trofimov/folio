@@ -3,8 +3,9 @@
 ## 1. Container & Encoding Detection Order
 1. **Inspect Magic Bytes (`first 4 bytes`):**
    - If `50 4B 03 04` (`PK\x03\x04` ZIP archive):
+     - Check entries for `META-INF/container.xml`, `mimetype == application/epub+zip`, or `.opf` package manifest → route to **`EpubParser`**.
      - Check entries for `[Content_Types].xml` AND `_rels/.rels` referencing `http://www.fictionbook.org/FictionBook3/relationships/Book` (or `fb3/description.xml`) → route to **`Fb3Parser`**.
-     - Otherwise find the first entry whose lowercase name ends with `.fb2` (ignoring `readme.txt`, `.nfo`, `__MACOSX/*`) → stream entry to **`Fb2Parser`**.
+     - Otherwise find the first entry whose lowercase name ends with `.fb2` or `.epub` (ignoring `readme.txt`, `.nfo`, `__MACOSX/*`) → stream entry to **`Fb2Parser`** / **`EpubParser`**.
    - Otherwise → stream directly to **`Fb2Parser`**.
 2. **FB2 Charset Resolution (Wild-Archive Safe):**
    - Check BOM first (`EF BB BF` = UTF-8, `FF FE` = UTF-16LE, `FE FF` = UTF-16BE).

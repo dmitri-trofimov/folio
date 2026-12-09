@@ -567,6 +567,7 @@ private fun FilterOptionsBottomSheet(
                     BookFormatFilter.ALL to stringResource(R.string.filter_all),
                     BookFormatFilter.FB2 to "FB2",
                     BookFormatFilter.FB3 to "FB3",
+                    BookFormatFilter.EPUB to "EPUB",
                 ).forEach { (fmt, label) ->
                     FilterChip(
                         selected = draft.format == fmt,

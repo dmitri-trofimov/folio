@@ -147,6 +147,8 @@ import dev.vibecoder.folio.core.domain.SideMarginPreset
 import dev.vibecoder.folio.core.domain.SpanStyleType
 import dev.vibecoder.folio.core.domain.StyledText
 import dev.vibecoder.folio.core.domain.TocEntry
+import dev.vibecoder.folio.core.domain.extractLeadingFootnoteBodyMarker
+import dev.vibecoder.folio.core.domain.extractPureNumericFootnoteId
 import dev.vibecoder.folio.core.parser.InBookSearchHit
 import dev.vibecoder.folio.ui.components.ExpressiveCardSegment
 import dev.vibecoder.folio.ui.components.ExpressiveConnectedButtonGroup
@@ -426,6 +428,7 @@ fun ReaderQuickSettingsPanel(
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenFullSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    showPublisherTypographyToggle: Boolean = false,
     resolveFontFamily: ((String) -> FontFamily)? = null,
 ) {
     var fontDropdownOpen by remember { mutableStateOf(false) }
@@ -633,6 +636,34 @@ fun ReaderQuickSettingsPanel(
         }
 
         HorizontalDivider(color = palette.divider)
+
+        if (showPublisherTypographyToggle) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clickable { onUpdateSettings { it.copy(usePublisherTypography = !it.usePublisherTypography) } }
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_publisher_typography),
+                    fontSize = 15.sp,
+                    color = palette.overlayPrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                ReaderSwitch(
+                    checked = settings.usePublisherTypography,
+                    onCheckedChange = { checked -> onUpdateSettings { it.copy(usePublisherTypography = checked) } },
+                    palette = palette,
+                )
+            }
+
+            HorizontalDivider(color = palette.divider)
+        }
 
         // Row 6: Vertical scroll toggle
         Row(
@@ -1352,9 +1383,9 @@ private fun FullReaderSettingsScrollContent(
             }
         }
 
-        // Section 2: Text & Layout (7 segments — font import lives right inside the Font Picker sheet too)
+        // Section 2: Text & Layout (8 segments — font import lives right inside the Font Picker sheet too)
         ExpressiveSectionHeader(stringResource(R.string.settings_section_text))
-        val textSegmentCount = 7
+        val textSegmentCount = 8
         ExpressiveSettingsGroup {
             // Segment 0: Expressive Font Picker row -> opens Modal Bottom Sheet with live font specimens
             ExpressiveFontPickerSegment(
@@ -1453,6 +1484,13 @@ private fun FullReaderSettingsScrollContent(
                 label = stringResource(R.string.settings_two_columns),
                 checked = settings.twoColumns,
                 onCheckedChange = { v -> onUpdateSettings { it.copy(twoColumns = v) } },
+            )
+            ExpressiveSwitchSegment(
+                index = 7,
+                count = textSegmentCount,
+                label = stringResource(R.string.settings_publisher_typography),
+                checked = settings.usePublisherTypography,
+                onCheckedChange = { v -> onUpdateSettings { it.copy(usePublisherTypography = v) } },
             )
         }
 
@@ -2562,6 +2600,7 @@ internal fun String?.normalizeExternalHttpUrl(): String? {
     val schemeLen = when {
         lower.startsWith("https://") -> 8
         lower.startsWith("http://") -> 7
+        lower.startsWith("mailto:") -> 7
         else -> return null
     }
     return if (trimmed.length > schemeLen) trimmed else null
@@ -2581,6 +2620,13 @@ private fun extractFootnoteParagraphs(blocks: List<BlockNode>): List<StyledText>
             is BlockNode.QuoteBlock -> {
                 block.paragraphs.filterTo(result) { it.text.isNotBlank() }
                 block.author?.takeIf { it.text.isNotBlank() }?.let { result += it }
+            }
+            is BlockNode.CalloutBlock -> {
+                block.kicker?.takeIf { it.text.isNotBlank() }?.let { result += it }
+                block.paragraphs.filterTo(result) { it.text.isNotBlank() }
+            }
+            is BlockNode.FormulaBlock -> {
+                block.paragraphs.filterTo(result) { it.text.isNotBlank() }
             }
             is BlockNode.PoemBlock -> {
                 block.title?.takeIf { it.text.isNotBlank() }?.let { result += it }
@@ -2628,6 +2674,8 @@ private fun buildFootnoteAnnotatedString(
     styled: StyledText,
     palette: ReaderPalette,
     onOpenUrl: (String) -> Unit,
+    onOpenNestedFootnote: (String) -> Unit = {},
+    onJumpInternalLocator: (BookLocator) -> Unit = {},
 ): AnnotatedString = buildAnnotatedString {
     val normalized = ReaderTypography.normalizeForDisplay(
         text = styled.text,
@@ -2663,16 +2711,48 @@ private fun buildFootnoteAnnotatedString(
                 s,
                 e,
             )
-            SpanStyleType.FOOTNOTE_REF -> addStyle(
-                SpanStyle(
+            SpanStyleType.FOOTNOTE_REF -> {
+                val noteTarget = sp.targetId?.takeIf { it.isNotBlank() }
+                val noteStyle = SpanStyle(
                     color = palette.linkAccent,
                     fontWeight = FontWeight.SemiBold,
                     baselineShift = BaselineShift.Superscript,
                     fontSize = 13.sp,
-                ),
-                s,
-                e,
-            )
+                )
+                if (noteTarget != null) {
+                    addLink(
+                        clickable = LinkAnnotation.Clickable(
+                            tag = "fn:$noteTarget",
+                            styles = TextLinkStyles(style = noteStyle),
+                            linkInteractionListener = { onOpenNestedFootnote(noteTarget) },
+                        ),
+                        start = s,
+                        end = e,
+                    )
+                } else {
+                    addStyle(noteStyle, s, e)
+                }
+            }
+            SpanStyleType.INTERNAL_LINK -> {
+                val loc = BookLocator.decodeTargetId(sp.targetId)
+                val linkStyle = SpanStyle(
+                    color = palette.linkAccent,
+                    textDecoration = TextDecoration.Underline,
+                )
+                if (loc != null) {
+                    addLink(
+                        clickable = LinkAnnotation.Clickable(
+                            tag = "loc:${sp.targetId}",
+                            styles = TextLinkStyles(style = linkStyle),
+                            linkInteractionListener = { onJumpInternalLocator(loc) },
+                        ),
+                        start = s,
+                        end = e,
+                    )
+                } else {
+                    addStyle(linkStyle, s, e)
+                }
+            }
             SpanStyleType.LINK -> {
                 val url = sp.targetId.normalizeExternalHttpUrl()
                 if (url != null) {
@@ -2714,6 +2794,8 @@ fun FootnoteBottomSheet(
     palette: ReaderPalette,
     footnote: FootnoteBody,
     onDismiss: () -> Unit,
+    onOpenNestedFootnote: (String) -> Unit = {},
+    onJumpInternalLocator: (BookLocator) -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
     val paragraphs = remember(footnote) {
@@ -2728,6 +2810,8 @@ fun FootnoteBottomSheet(
         { url -> runCatching { uriHandler.openUri(url) } }
     }
 
+    val headerLabel = remember(footnote) { resolveFootnoteSheetLabel(footnote) }
+
     FolioModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = palette.overlayChromeSurface,
@@ -2741,7 +2825,11 @@ fun FootnoteBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
-                text = stringResource(R.string.footnote_sheet_title, footnote.title ?: footnote.id),
+                text = if (headerLabel != null) {
+                    stringResource(R.string.footnote_sheet_title, headerLabel)
+                } else {
+                    stringResource(R.string.footnote_sheet_title_generic)
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = palette.brandOrange,
@@ -2755,11 +2843,13 @@ fun FootnoteBottomSheet(
                     .verticalScroll(rememberScrollState()),
             ) {
                 paragraphs.forEach { para ->
-                    val annotated = remember(para, palette, openExternalUrl) {
+                    val annotated = remember(para, palette, openExternalUrl, onOpenNestedFootnote, onJumpInternalLocator) {
                         buildFootnoteAnnotatedString(
                             styled = para,
                             palette = palette,
                             onOpenUrl = openExternalUrl,
+                            onOpenNestedFootnote = onOpenNestedFootnote,
+                            onJumpInternalLocator = onJumpInternalLocator,
                         )
                     }
                     Text(
@@ -2773,6 +2863,14 @@ fun FootnoteBottomSheet(
             Spacer(Modifier.height(20.dp))
         }
     }
+}
+
+internal fun resolveFootnoteSheetLabel(footnote: FootnoteBody): String? {
+    val explicit = footnote.title?.trim()?.takeIf { it.isNotEmpty() && '/' !in it && '#' !in it }
+    if (explicit != null) return explicit
+    extractLeadingFootnoteBodyMarker(footnote.plainText)?.let { return it }
+    val tailId = footnote.id.substringAfterLast('#').substringAfterLast('/')
+    return extractPureNumericFootnoteId(tailId)
 }
 
 /**

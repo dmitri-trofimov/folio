@@ -14,13 +14,16 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import dev.vibecoder.folio.core.domain.DashSpacePair
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
+import dev.vibecoder.folio.core.domain.PublisherFontFace
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 class ReaderFontRegistry(private val context: Context) {
 
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
+    private val bookTypefaceCache = ConcurrentHashMap<String, Typeface>()
     private val composeFontCache = ConcurrentHashMap<String, FontFamily>()
+    private val bookComposeFontCache = ConcurrentHashMap<String, FontFamily>()
     private val dashSpaceCache = ConcurrentHashMap<String, DashSpacePair>()
     private val customFontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
 
@@ -132,6 +135,100 @@ class ReaderFontRegistry(private val context: Context) {
         }
 
         composeFontCache[family] = built
+        return built
+    }
+
+    /**
+     * Builds a book-scoped Android [Typeface] resolver that prioritizes embedded EPUB `@font-face`
+     * assets for [bookId] while seamlessly falling back to [fallbackFamily] (or global Folio fonts).
+     */
+    fun createBookScopedTypefaceResolver(
+        bookId: String,
+        contentRevision: Int,
+        fallbackFamily: String,
+        publisherFonts: List<PublisherFontFace>,
+        extractedAssets: Map<String, String>,
+    ): (family: String, bold: Boolean, italic: Boolean) -> Typeface {
+        if (publisherFonts.isEmpty()) {
+            return { family, bold, italic -> resolveAndroidTypeface(family, bold, italic) }
+        }
+        val byFamilyLower = publisherFonts.groupBy { it.family.lowercase() }
+        return resolver@{ requestedFamily, bold, italic ->
+            val faces = byFamilyLower[requestedFamily.lowercase()]
+                ?: return@resolver resolveAndroidTypeface(requestedFamily, bold, italic)
+
+            val bestFace = faces.firstOrNull { it.bold == bold && it.italic == italic }
+                ?: faces.firstOrNull { it.italic == italic }
+                ?: faces.firstOrNull { it.bold == bold }
+                ?: faces.first()
+
+            val assetPath = extractedAssets[bestFace.assetId]
+                ?: extractedAssets.entries.firstOrNull { it.key.equals(bestFace.assetId, ignoreCase = true) }?.value
+
+            if (assetPath.isNullOrBlank()) {
+                return@resolver resolveAndroidTypeface(fallbackFamily, bold, italic)
+            }
+
+            val cacheKey = "$bookId@$contentRevision|$assetPath|$bold|$italic"
+            bookTypefaceCache[cacheKey]?.let { return@resolver it }
+
+            val loaded = runCatching {
+                val file = File(assetPath)
+                if (!file.exists() || !file.isFile || file.length() < 32L) return@runCatching null
+                val rawTf = Typeface.createFromFile(file)
+                if (rawTf == null || rawTf == Typeface.DEFAULT) {
+                    null
+                } else {
+                    val needSynthBold = bold && !bestFace.bold
+                    val needSynthItalic = italic && !bestFace.italic
+                    if (needSynthBold || needSynthItalic) {
+                        Typeface.create(rawTf, styleFlag(needSynthBold, needSynthItalic))
+                    } else {
+                        rawTf
+                    }
+                }
+            }.getOrNull() ?: resolveAndroidTypeface(fallbackFamily, bold, italic)
+
+            bookTypefaceCache[cacheKey] = loaded
+            loaded
+        }
+    }
+
+    fun resolveBookScopedComposeFontFamily(
+        bookId: String,
+        contentRevision: Int,
+        requestedFamily: String?,
+        fallbackFamily: String,
+        publisherFonts: List<PublisherFontFace>,
+        extractedAssets: Map<String, String>,
+    ): FontFamily {
+        if (requestedFamily.isNullOrBlank() || publisherFonts.isEmpty()) {
+            return resolveComposeFontFamily(fallbackFamily)
+        }
+        val faces = publisherFonts.filter { it.family.equals(requestedFamily, ignoreCase = true) }
+        if (faces.isEmpty()) {
+            return resolveComposeFontFamily(requestedFamily)
+        }
+        val cacheKey = "$bookId@$contentRevision|${requestedFamily.lowercase()}"
+        bookComposeFontCache[cacheKey]?.let { return it }
+
+        val built = runCatching {
+            val fontEntries = faces.mapNotNull { face ->
+                val path = extractedAssets[face.assetId]
+                    ?: extractedAssets.entries.firstOrNull { it.key.equals(face.assetId, ignoreCase = true) }?.value
+                    ?: return@mapNotNull null
+                val file = File(path)
+                if (!file.exists() || !file.isFile) return@mapNotNull null
+                Font(
+                    file = file,
+                    weight = if (face.bold) FontWeight.Bold else FontWeight.Normal,
+                    style = if (face.italic) FontStyle.Italic else FontStyle.Normal,
+                )
+            }
+            if (fontEntries.isNotEmpty()) FontFamily(fontEntries) else null
+        }.getOrNull() ?: resolveComposeFontFamily(fallbackFamily)
+
+        bookComposeFontCache[cacheKey] = built
         return built
     }
 

@@ -1,10 +1,10 @@
 ---
 name: fb2-fb3-corpus-harness
 description: >-
-  Generates and validates an edge-case corpus of FB2 (.fb2, .fb2.zip, .fbz) and FB3 (.fb3)
+  Generates and validates an edge-case corpus of FB2 (.fb2, .fb2.zip, .fbz), FB3 (.fb3), and EPUB (.epub)
   test books and enforces parser and reflow pagination invariants. Use whenever implementing,
-  modifying, debugging, or testing FB2/FB3 file detection, charset decoding, XML/OPC parsing,
-  cover/image extraction, footnotes, TOC generation, search indexing, or StaticLayout pagination.
+  modifying, debugging, or testing FB2/FB3/EPUB file detection, charset decoding, XML/HTML/OPC/OCF parsing,
+  cover/image/font extraction, footnotes, TOC generation, search indexing, or StaticLayout pagination.
 ---
 
 # FB2 & FB3 Corpus & Pagination Harness
@@ -13,7 +13,7 @@ Use this skill to test Folio's file ingestion, FB2/FB3 parsers, and reflow pagin
 
 ## 1. Generate the Test Corpus
 
-Run [generate_corpus.py](./scripts/generate_corpus.py) to materialize 8 deterministic `.fb2`, `.fb2.zip`, `.fbz`, and `.fb3` fixtures alongside a `manifest.json` ground-truth file:
+Run [generate_corpus.py](./scripts/generate_corpus.py) to materialize 11 deterministic `.fb2`, `.fb2.zip`, `.fbz`, `.fb3`, and `.epub` fixtures alongside a `manifest.json` ground-truth file:
 
 ```powershell
 python d:\Personal\FictionBookReader\.agent\skills\fb2-fb3-corpus-harness\scripts\generate_corpus.py --out d:\Personal\FictionBookReader\core\parser\src\test\resources\corpus
@@ -30,6 +30,9 @@ python d:\Personal\FictionBookReader\.agent\skills\fb2-fb3-corpus-harness\script
 | `06_standard_opc.fb3` | OPC `.fb3` ZIP | `[Content_Types].xml`, `_rels/.rels`, `fb3/description.xml`, `fb3/body.xml`, `fb3/_rels/body.xml.rels`, `<ul>`/`<ol>` lists, `<table>`, `<notebody>`, raw PNG cover & figure |
 | `07_relative_rels_ru.fb3` | OPC `.fb3` ZIP (RU) | Leading `/` and `../img/` parent-relative OPC relationship targets in `.rels` + Russian metadata, series `#2`, and notes |
 | `08_corrupt_truncated.fb2` | Truncated `.fb2` | Cut mid-tag XML stream; parser MUST return a typed failure without throwing uncaught exceptions or crashing |
+| `09_classic_epub2_ncx.epub` | EPUB 2.0 `.epub` | NCX nested TOC (`#sec1_1`), inverted `Last, First` author + `opf:role="trl"` translator, `en-US` → `en`, URL-encoded `cover%20art.png`, Calibre series `#3`, unclosed HTML void tags, CSS class italics, cross-chapter link, and backlinked endnote |
+| `10_rich_epub3_typography_ru.epub` | EPUB 3.0 `.epub` (RU) | IDPF SHA-1 obfuscated `.ttf` font + `@font-face` CSS, `<nav epub:type="toc">`, `belongs-to-collection` series `#3`, `<aside epub:type="footnote">` isolation, centered scene break, right-aligned signature, and zero-indent lead paragraph |
+| `11_drm_encrypted.epub` | DRM `.epub` | `META-INF/encryption.xml` AES-encrypted spine XHTML; parser MUST return `DrmProtectedBook` cleanly without crashing |
 
 ## 2. Verify Mandatory Parser & Reflow Invariants
 

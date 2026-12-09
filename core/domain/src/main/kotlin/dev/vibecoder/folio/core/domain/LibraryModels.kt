@@ -153,6 +153,7 @@ enum class BookFormatFilter {
     ALL,
     FB2,
     FB3,
+    EPUB,
 }
 
 enum class ReadingProgressFilter {

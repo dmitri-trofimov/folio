@@ -13,6 +13,21 @@ data class BookLocator(
         if (blockIndex != other.blockIndex) return blockIndex.compareTo(other.blockIndex)
         return charOffset.compareTo(other.charOffset)
     }
+
+    fun encodeTargetId(): String = "$bodyIndex:$blockIndex:$charOffset"
+
+    companion object {
+        fun decodeTargetId(raw: String?): BookLocator? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.trim().split(':')
+            if (parts.size != 3) return null
+            val body = parts[0].toIntOrNull() ?: return null
+            val block = parts[1].toIntOrNull() ?: return null
+            val off = parts[2].toIntOrNull() ?: return null
+            if (body < 0 || block < 0 || off < 0) return null
+            return BookLocator(body, block, off)
+        }
+    }
 }
 
 @Serializable
@@ -35,9 +50,11 @@ data class PaginationConfig(
     val justified: Boolean = true,
     val hyphenation: Boolean = true,
     val twoColumns: Boolean = false,
+    val usePublisherTypography: Boolean = true,
     val lang: String = "en",
 ) {
     fun configHash(): String = buildString {
+        append("v3|")
         append(viewportWidthPx).append('x').append(viewportHeightPx)
         append('@').append((density * 100).toInt())
         append('s').append((fontScale * 100).toInt())
@@ -48,6 +65,7 @@ data class PaginationConfig(
         append('|').append(if (justified) 1 else 0)
         append('|').append(if (hyphenation) 1 else 0)
         append('|').append(if (twoColumns) 2 else 1)
+        append('|').append(if (usePublisherTypography) 1 else 0)
         append('|').append(lang.lowercase())
     }
 }
@@ -62,6 +80,9 @@ enum class PageSliceKind {
     EPIGRAPH_AUTHOR,
     POEM,
     QUOTE,
+    CALLOUT_KICKER,
+    CALLOUT_BODY,
+    FORMULA,
     LIST,
     TABLE,
     IMAGE,
@@ -85,6 +106,8 @@ data class PageElementSlice(
     val continuesOnNextPage: Boolean = false,
     val endsWithAutoHyphen: Boolean = false,
     val startsParagraph: Boolean = !isContinuation,
+    val isContainerStart: Boolean = true,
+    val isContainerEnd: Boolean = true,
     val listMarker: String? = null,
     val listMarkerPrefixLen: Int = 0,
     val listMarkerSlotPx: Int = 0,
@@ -100,6 +123,11 @@ data class PageElementSlice(
     val imageCaption: String? = null,
     val imageHeightPx: Int = 0,
     val tableRows: List<TableRow> = emptyList(),
+    val overrideFontFamily: String? = null,
+    val overrideAlign: BlockTextAlignment = BlockTextAlignment.DEFAULT,
+    val overrideFontScale: Float? = null,
+    val overrideLineHeightMultiplier: Float? = null,
+    val overrideFirstLineIndentEm: Float? = null,
 )
 
 @Serializable
@@ -165,6 +193,7 @@ data class CachedReaderPageData(
     val bookId: String,
     val bookTitle: String,
     val bookLang: String = "en",
+    val bookFormat: BookFormat = BookFormat.FB2,
     val bookCoverTitleBlockIndex: Int = -1,
     val paginationConfig: PaginationConfig,
     val statusBarTopPx: Int = 0,
@@ -175,6 +204,7 @@ data class CachedReaderPageData(
     val prevPage: ReflowPage? = null,
     val nextPage: ReflowPage? = null,
     val referencedAssets: Map<String, String> = emptyMap(),
+    val publisherFonts: List<PublisherFontFace> = emptyList(),
 )
 
 @Serializable

@@ -247,7 +247,7 @@ tasks.register("checkSpecAndInvariants") {
             "AlertDialog text" to Regex("""\.\s*set(?:Title|Message|PositiveButton|NeutralButton|NegativeButton)\s*\(\s*""""),
             "contentDescription" to Regex("""\bcontentDescription\s*=\s*""""),
         )
-        val allowedShortLiterals = setOf("FB2", "FB3", "Folio", "Aa")
+        val allowedShortLiterals = setOf("FB2", "FB3", "EPUB", "Folio", "Aa")
 
         kotlinFiles.forEach { file ->
             val relPath = file.relativeTo(repoRoot).invariantSeparatorsPath

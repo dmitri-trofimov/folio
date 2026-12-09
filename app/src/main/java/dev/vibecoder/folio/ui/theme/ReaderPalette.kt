@@ -26,6 +26,8 @@ data class ReaderPalette(
     val switchUncheckedThumb: Color,
     val brandOrange: Color = Color(0xFFFF5500),
     val linkAccent: Color = Color(0xFF3D3DC7),
+    val calloutAccent: Color = Color(0xFF24577A),
+    val calloutBackground: Color = Color(0xFF24577A).copy(alpha = 0.065f),
     val isDarkCanvas: Boolean,
 )
 
@@ -45,6 +47,8 @@ object ReaderPalettes {
         switchUncheckedBorder = Color(0xFF626262),
         switchUncheckedThumb = Color(0xFF626262),
         linkAccent = Color(0xFF262FAB),
+        calloutAccent = Color(0xFF24577A),
+        calloutBackground = Color(0xFF24577A).copy(alpha = 0.065f),
         isDarkCanvas = false,
     )
 
@@ -63,6 +67,8 @@ object ReaderPalettes {
         switchUncheckedBorder = Color(0xFF76634D),
         switchUncheckedThumb = Color(0xFF76634D),
         linkAccent = Color(0xFF9E3D00),
+        calloutAccent = Color(0xFF8C3F23),
+        calloutBackground = Color(0xFF8C3F23).copy(alpha = 0.07f),
         isDarkCanvas = false,
     )
 
@@ -81,6 +87,8 @@ object ReaderPalettes {
         switchUncheckedBorder = Color(0xFFB8B5BE),
         switchUncheckedThumb = Color(0xFFB8B5BE),
         linkAccent = Color(0xFFFF884C),
+        calloutAccent = Color(0xFF6CB0E0),
+        calloutBackground = Color(0xFF6CB0E0).copy(alpha = 0.085f),
         isDarkCanvas = true,
     )
 
@@ -99,6 +107,8 @@ object ReaderPalettes {
         switchUncheckedBorder = Color(0xFF8E8E93),
         switchUncheckedThumb = Color(0xFFB5B5BA),
         linkAccent = Color(0xFFFF884C),
+        calloutAccent = Color(0xFF6CB0E0),
+        calloutBackground = Color(0xFF6CB0E0).copy(alpha = 0.085f),
         isDarkCanvas = true,
     )
 
@@ -110,6 +120,8 @@ object ReaderPalettes {
         if (isEink) {
             return Light.copy(
                 brandOrange = Color(0xFF0B0B0B),
+                calloutAccent = Color(0xFF0B0B0B),
+                calloutBackground = Color(0xFF0B0B0B).copy(alpha = 0.06f),
                 divider = Color(0xFF0B0B0B),
                 activeTocRowFill = Color(0xFFDEDEDE),
                 switchUncheckedTrack = Color(0xFFFFFFFF),
@@ -129,12 +141,20 @@ object ReaderPalettes {
                 val bgColor = Color(bgHex)
                 val fgColor = Color(fgHex)
                 val darkBg = bgColor.luminance() < 0.35f
+                val warmSepiaBg = !darkBg && (bgColor.red - bgColor.blue > 0.04f)
+                val (customCalloutAccent, customCalloutBg) = when {
+                    darkBg -> Color(0xFF6CB0E0) to Color(0xFF6CB0E0).copy(alpha = 0.085f)
+                    warmSepiaBg -> Color(0xFF8C3F23) to Color(0xFF8C3F23).copy(alpha = 0.07f)
+                    else -> Color(0xFF24577A) to Color(0xFF24577A).copy(alpha = 0.065f)
+                }
                 val base = if (darkBg) Dark else Sepia
                 base.copy(
                     preset = ReaderThemePreset.CUSTOM,
                     pageBackground = bgColor,
                     bodyText = fgColor,
                     runningHeader = fgColor.copy(alpha = 0.56f),
+                    calloutAccent = customCalloutAccent,
+                    calloutBackground = customCalloutBg,
                     isDarkCanvas = darkBg,
                 )
             }

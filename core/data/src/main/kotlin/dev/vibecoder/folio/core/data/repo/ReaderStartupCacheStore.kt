@@ -26,7 +26,7 @@ class ReaderStartupCacheStore(context: Context) {
 
     private val appContext = context.applicationContext
     private val cacheRoot: File = appContext.noBackupFilesDir ?: appContext.filesDir
-    private val snapshotFile: File = File(cacheRoot, "folio_startup_snapshot_v1.sbin")
+    private val snapshotFile: File = File(cacheRoot, "folio_startup_snapshot_v2.sbin")
     private val paginationDir: File = File(cacheRoot, "folio_pagination_cache")
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -126,7 +126,7 @@ class ReaderStartupCacheStore(context: Context) {
     }
 
     fun invalidateBook(bookId: String) {
-        val safePrefix = "v1_${sanitizeId(bookId)}_"
+        val safePrefix = "${PAGINATION_FILE_PREFIX}${sanitizeId(bookId)}_"
         synchronized(memoryLock) {
             val memKeys = paginatedMemoryCache.keys.filter { it.startsWith("$bookId|") }
             memKeys.forEach { paginatedMemoryCache.remove(it) }
@@ -168,7 +168,7 @@ class ReaderStartupCacheStore(context: Context) {
         bookId: String,
         preserveNavigationState: Boolean = true,
     ) = withContext(Dispatchers.IO) {
-        val safePrefix = "v1_${sanitizeId(bookId)}_"
+        val safePrefix = "${PAGINATION_FILE_PREFIX}${sanitizeId(bookId)}_"
         synchronized(memoryLock) {
             val memKeys = paginatedMemoryCache.keys.filter { it.startsWith("$bookId|") }
             memKeys.forEach { paginatedMemoryCache.remove(it) }
@@ -306,7 +306,7 @@ class ReaderStartupCacheStore(context: Context) {
     private fun paginationCacheFile(bookId: String, configHash: String): File {
         val safeBook = sanitizeId(bookId)
         val hashHex = shortSha256(configHash)
-        return File(paginationDir, "v1_${safeBook}_$hashHex.pbin")
+        return File(paginationDir, "${PAGINATION_FILE_PREFIX}${safeBook}_$hashHex.pbin")
     }
 
     private fun pruneDiskCacheLocked() {
@@ -336,6 +336,7 @@ class ReaderStartupCacheStore(context: Context) {
     }
 
     companion object {
+        private const val PAGINATION_FILE_PREFIX = "v2_"
         private const val MAX_MEMORY_PAGINATED = 2
         private const val MAX_DISK_PAGINATION_FILES = 8
     }

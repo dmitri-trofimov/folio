@@ -27,7 +27,7 @@
     <string name="shelf_archive">Archive</string>
     <string name="add_books_cta">Add Books</string>
     <string name="empty_library_title">Your offline library is empty</string>
-    <string name="empty_library_subtitle">Import .fb2, .fb2.zip, .fbz, or .fb3 books from your device or watch a folder.</string>
+    <string name="empty_library_subtitle">Import .epub, .fb2, .fb2.zip, .fbz, or .fb3 books from your device or watch a folder.</string>
     <string name="progress_percent_short">%1$d%%</string>
     <string name="progress_read_percent">Read %1$d%%</string>
     <string name="status_finished">Finished</string>
@@ -149,7 +149,7 @@
     <string name="app_theme_dark">Dark</string>
     <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Import custom reader font (.ttf / .otf)</string>
-    <string name="profile_import_books_row">Import book files (.fb2, .fb2.zip, .fbz, .fb3)</string>
+    <string name="profile_import_books_row">Import book files (.epub, .fb2, .fb2.zip, .fbz, .fb3)</string>
     <string name="profile_library_actions_title">Quotes &amp; Library</string>
 
     <!-- Reader Canvas & Overlays -->
@@ -200,6 +200,7 @@
     <string name="settings_justified">Justified alignment</string>
     <string name="settings_hyphenation">Word hyphenation</string>
     <string name="settings_two_columns">Two-column text</string>
+    <string name="settings_publisher_typography">Publisher typography (EPUB)</string>
     <string name="settings_section_controls">Reading Controls</string>
     <string name="settings_orientation">Orientation</string>
     <string name="orientation_auto_short">Auto</string>
@@ -246,6 +247,7 @@
     <string name="action_dictionary">Dictionary</string>
     <string name="note_placeholder">Write your thought or note…</string>
     <string name="footnote_sheet_title">Footnote %1$s</string>
+    <string name="footnote_sheet_title_generic">Footnote</string>
     <string name="in_book_search_hint">Find word or phrase…</string>
     <string name="cd_decrease">Decrease</string>
     <string name="cd_increase">Increase</string>

@@ -47,10 +47,10 @@ class CorpusManifestParityTest {
     }
 
     @Test
-    fun `all 8 generated corpus fixtures satisfy manifest ground-truth and zero-base64 invariants`() {
+    fun `all 11 generated corpus fixtures satisfy manifest ground-truth and zero-base64 invariants`() {
         val manifestText = loadResourceBytes("manifest.json").toString(Charsets.UTF_8)
         val manifest = json.decodeFromString(CorpusManifest.serializer(), manifestText)
-        assertThat(manifest.fixtures).hasSize(8)
+        assertThat(manifest.fixtures).hasSize(11)
 
         val tempRoot = Files.createTempDirectory("folio_corpus_assets").toFile()
         try {
@@ -70,7 +70,11 @@ class CorpusManifestParityTest {
                         .that(result)
                         .isInstanceOf(BookParseResult.Error::class.java)
                     val err = (result as BookParseResult.Error).error
-                    assertThat(err).isInstanceOf(BookParseError.CorruptOrIncompleteBook::class.java)
+                    if (spec.expectedError == "DrmProtectedBook") {
+                        assertThat(err).isInstanceOf(BookParseError.DrmProtectedBook::class.java)
+                    } else {
+                        assertThat(err).isInstanceOf(BookParseError.CorruptOrIncompleteBook::class.java)
+                    }
                     assertWithMessage("${spec.filename} must fail under 200ms (took ${elapsedMs}ms)")
                         .that(elapsedMs)
                         .isLessThan(200.0)
@@ -111,8 +115,16 @@ class CorpusManifestParityTest {
                         .that(assetFile.exists())
                         .isTrue()
                     val headerBytes = assetFile.readBytes().take(4).toByteArray()
-                    // Verify decoded binary PNG magic \x89PNG
-                    assertThat(headerBytes).isEqualTo(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
+                    if (assetFile.name.endsWith(".ttf", ignoreCase = true) || assetFile.name.endsWith(".otf", ignoreCase = true)) {
+                        val isSfnt = headerBytes.contentEquals(byteArrayOf(0x00, 0x01, 0x00, 0x00)) ||
+                            headerBytes.contentEquals(byteArrayOf(0x4F, 0x54, 0x54, 0x4F))
+                        assertWithMessage("${spec.filename} de-obfuscated font ${assetFile.name} must have valid SFNT magic")
+                            .that(isSfnt)
+                            .isTrue()
+                    } else {
+                        // Verify decoded binary PNG magic \x89PNG
+                        assertThat(headerBytes).isEqualTo(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47))
+                    }
                 }
 
                 // Verify DomBinaryCache lossless round-trip & in-book search

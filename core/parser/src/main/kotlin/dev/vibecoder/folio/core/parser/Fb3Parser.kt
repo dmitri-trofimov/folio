@@ -9,6 +9,7 @@ import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseError
 import dev.vibecoder.folio.core.domain.BookParseResult
+import dev.vibecoder.folio.core.domain.CalloutMetrics
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.PoemStanza
@@ -460,8 +461,34 @@ class Fb3Parser(
                     }
                     "blockquote", "cite" -> {
                         val tag = parser.localTag()
+                        val blockId = parser.getAttributeValue(null, "id")?.trim().orEmpty()
                         val paras = parseFb3ParagraphGroup(parser, tag)
-                        if (paras.first.isNotEmpty()) blocks += BlockNode.QuoteBlock(paras.first, paras.second)
+                        when {
+                            blockId.startsWith("callout_", ignoreCase = true) -> {
+                                val combined = buildList {
+                                    addAll(paras.first)
+                                    paras.second?.takeIf { it.text.isNotBlank() }?.let { add(it) }
+                                }
+                                val (kicker, bodyParas) = CalloutMetrics.splitFbParagraphsIntoKickerAndBody(combined)
+                                if (kicker != null || bodyParas.isNotEmpty()) {
+                                    blocks += BlockNode.CalloutBlock(kicker = kicker, paragraphs = bodyParas)
+                                }
+                            }
+                            blockId.startsWith("formula_", ignoreCase = true) -> {
+                                val combined = buildList {
+                                    addAll(paras.first)
+                                    paras.second?.takeIf { it.text.isNotBlank() }?.let { add(it) }
+                                }
+                                if (combined.isNotEmpty()) {
+                                    blocks += BlockNode.FormulaBlock(paragraphs = combined)
+                                }
+                            }
+                            else -> {
+                                if (paras.first.isNotEmpty()) {
+                                    blocks += BlockNode.QuoteBlock(paras.first, paras.second)
+                                }
+                            }
+                        }
                         firstParaAfterHeading = true
                     }
                     "ul", "ol" -> {

@@ -49,6 +49,7 @@ class FolioPreferencesRepository(private val context: Context) {
         val JUSTIFIED = booleanPreferencesKey("justified")
         val HYPHENATION = booleanPreferencesKey("hyphenation")
         val TWO_COLUMNS = booleanPreferencesKey("two_columns")
+        val USE_PUBLISHER_TYPOGRAPHY = booleanPreferencesKey("use_publisher_typography")
         val VERTICAL_SCROLL = booleanPreferencesKey("vertical_scroll")
         val ORIENTATION = stringPreferencesKey("orientation")
         val PAGE_TURN_MODE = stringPreferencesKey("page_turn_mode")
@@ -85,6 +86,7 @@ class FolioPreferencesRepository(private val context: Context) {
                 justified = prefs[Keys.JUSTIFIED] ?: true,
                 hyphenation = prefs[Keys.HYPHENATION] ?: true,
                 twoColumns = prefs[Keys.TWO_COLUMNS] ?: false,
+                usePublisherTypography = prefs[Keys.USE_PUBLISHER_TYPOGRAPHY] ?: true,
                 verticalScroll = prefs[Keys.VERTICAL_SCROLL] ?: false,
                 orientation = enumOrDefault(prefs[Keys.ORIENTATION], ScreenOrientationMode.AUTO),
                 pageTurnMode = enumOrDefault(prefs[Keys.PAGE_TURN_MODE], PageTurnMode.TAP_AND_SWIPE),
@@ -141,6 +143,7 @@ class FolioPreferencesRepository(private val context: Context) {
                 justified = prefs[Keys.JUSTIFIED] ?: true,
                 hyphenation = prefs[Keys.HYPHENATION] ?: true,
                 twoColumns = prefs[Keys.TWO_COLUMNS] ?: false,
+                usePublisherTypography = prefs[Keys.USE_PUBLISHER_TYPOGRAPHY] ?: true,
                 verticalScroll = prefs[Keys.VERTICAL_SCROLL] ?: false,
                 orientation = enumOrDefault(prefs[Keys.ORIENTATION], ScreenOrientationMode.AUTO),
                 pageTurnMode = enumOrDefault(prefs[Keys.PAGE_TURN_MODE], PageTurnMode.TAP_AND_SWIPE),
@@ -167,6 +170,7 @@ class FolioPreferencesRepository(private val context: Context) {
             prefs[Keys.JUSTIFIED] = next.justified
             prefs[Keys.HYPHENATION] = next.hyphenation
             prefs[Keys.TWO_COLUMNS] = next.twoColumns
+            prefs[Keys.USE_PUBLISHER_TYPOGRAPHY] = next.usePublisherTypography
             prefs[Keys.VERTICAL_SCROLL] = next.verticalScroll
             prefs[Keys.ORIENTATION] = next.orientation.name
             prefs[Keys.PAGE_TURN_MODE] = next.pageTurnMode.name

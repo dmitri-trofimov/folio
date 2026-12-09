@@ -3,10 +3,13 @@ package dev.vibecoder.folio.core.parser.pagination
 import android.graphics.Typeface
 import android.text.TextPaint
 import dev.vibecoder.folio.core.domain.BlockNode
+import dev.vibecoder.folio.core.domain.BlockTextAlignment
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
+import dev.vibecoder.folio.core.domain.CalloutMetrics
 import dev.vibecoder.folio.core.domain.DashSpacePair
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
+import dev.vibecoder.folio.core.domain.FormulaMetrics
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.LineJustificationPlanner
 import dev.vibecoder.folio.core.domain.ListHangingMetrics
@@ -14,11 +17,13 @@ import dev.vibecoder.folio.core.domain.PageElementSlice
 import dev.vibecoder.folio.core.domain.PageSliceKind
 import dev.vibecoder.folio.core.domain.PaginatedBook
 import dev.vibecoder.folio.core.domain.PaginationConfig
+import dev.vibecoder.folio.core.domain.PublisherBookStyle
 import dev.vibecoder.folio.core.domain.QuoteCalloutMetrics
 import dev.vibecoder.folio.core.domain.ReaderTypography
 import dev.vibecoder.folio.core.domain.ReflowPage
 import dev.vibecoder.folio.core.domain.SpanStyleType
 import dev.vibecoder.folio.core.domain.StyledText
+import dev.vibecoder.folio.core.domain.isStandalonePageImageBlock
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -50,6 +55,8 @@ interface BlockLineMeasurer {
         justifyLastLine: Boolean = false,
         spans: List<InlineSpan> = emptyList(),
         alignEnd: Boolean = false,
+        fontFamilyOverride: String? = null,
+        letterSpacingEm: Float = 0f,
     ): List<MeasuredLine>
 
     /**
@@ -69,6 +76,7 @@ interface BlockLineMeasurer {
         italic: Boolean,
         monospace: Boolean,
         lang: String,
+        fontFamilyOverride: String? = null,
     ): Boolean = false
 }
 
@@ -96,6 +104,8 @@ object ProportionalLineMeasurer : BlockLineMeasurer {
         justifyLastLine: Boolean,
         spans: List<InlineSpan>,
         alignEnd: Boolean,
+        fontFamilyOverride: String?,
+        letterSpacingEm: Float,
     ): List<MeasuredLine> {
         val lineHeightPx = (explicitLineHeightPx ?: ceil(fontSizePx * lineSpacingMultiplier * 1.08f).roundToInt()).coerceAtLeast(12)
         if (text.isEmpty()) {
@@ -106,7 +116,7 @@ object ProportionalLineMeasurer : BlockLineMeasurer {
             monospace -> 0.61f
             bold -> 0.59f
             else -> 0.54f
-        }
+        } + letterSpacingEm.coerceAtLeast(0f)
         val avgCharPx = (fontSizePx * charWidthFactor).coerceAtLeast(4f)
         val safeWidthPx = widthPx.coerceAtLeast((fontSizePx * 4).roundToInt())
 
@@ -190,6 +200,7 @@ object ProportionalLineMeasurer : BlockLineMeasurer {
         italic: Boolean,
         monospace: Boolean,
         lang: String,
+        fontFamilyOverride: String?,
     ): Boolean {
         if (lineVisibleEnd <= lineStart || targetWidthPx <= 0f || fontSizePx <= 0f) return false
         val charWidthFactor = when {
@@ -228,6 +239,7 @@ class SmartAndroidLineMeasurer(
 ) : BlockLineMeasurer {
 
     private data class PaintKey(
+        val family: String,
         val fontSizeBits: Int,
         val bold: Boolean,
         val italic: Boolean,
@@ -239,6 +251,7 @@ class SmartAndroidLineMeasurer(
     private var androidLayoutAvailable: Boolean? = null
 
     private fun obtainPaint(
+        effectiveFamily: String,
         fontSizePx: Float,
         bold: Boolean,
         italic: Boolean,
@@ -246,7 +259,7 @@ class SmartAndroidLineMeasurer(
         lang: String,
     ): TextPaint {
         val normLang = lang.ifBlank { "en" }
-        val key = PaintKey(fontSizePx.toBits(), bold, italic, monospace, normLang)
+        val key = PaintKey(effectiveFamily, fontSizePx.toBits(), bold, italic, monospace, normLang)
         paintCache[key]?.let { return it }
 
         val style = when {
@@ -261,13 +274,13 @@ class SmartAndroidLineMeasurer(
             typeface = if (monospace) {
                 Typeface.create(Typeface.MONOSPACE, style)
             } else {
-                typefaceResolver?.invoke(fontFamily, bold, italic)
+                typefaceResolver?.invoke(effectiveFamily, bold, italic)
                     ?: Typeface.create(
                         if (
-                            fontFamily.contains("Sans", ignoreCase = true) ||
-                            fontFamily.equals("Roboto", ignoreCase = true) ||
-                            fontFamily.equals("FiraGO", ignoreCase = true) ||
-                            fontFamily.contains("Atkinson", ignoreCase = true)
+                            effectiveFamily.contains("Sans", ignoreCase = true) ||
+                            effectiveFamily.equals("Roboto", ignoreCase = true) ||
+                            effectiveFamily.equals("FiraGO", ignoreCase = true) ||
+                            effectiveFamily.contains("Atkinson", ignoreCase = true)
                         ) {
                             Typeface.SANS_SERIF
                         } else {
@@ -300,23 +313,44 @@ class SmartAndroidLineMeasurer(
         justifyLastLine: Boolean,
         spans: List<InlineSpan>,
         alignEnd: Boolean,
+        fontFamilyOverride: String?,
+        letterSpacingEm: Float,
     ): List<MeasuredLine> {
+        val effectiveFamily = fontFamilyOverride ?: fontFamily
         val composeLineH = (explicitLineHeightPx ?: ceil(fontSizePx * lineSpacingMultiplier).roundToInt()).coerceAtLeast(12)
         if (text.isEmpty()) {
             return listOf(MeasuredLine(0, 0, composeLineH))
         }
+        fun fallbackMeasure(): List<MeasuredLine> = ProportionalLineMeasurer.measureTextLines(
+            text = text,
+            widthPx = widthPx,
+            fontSizePx = fontSizePx,
+            lineSpacingMultiplier = lineSpacingMultiplier,
+            bold = bold,
+            italic = italic,
+            monospace = monospace,
+            centered = centered,
+            justified = justified,
+            hyphenation = hyphenation,
+            firstLineIndentPx = firstLineIndentPx,
+            lang = lang,
+            explicitLineHeightPx = explicitLineHeightPx,
+            fontSizeSp = fontSizeSp,
+            firstLineIndentSp = firstLineIndentSp,
+            justifyLastLine = justifyLastLine,
+            spans = spans,
+            alignEnd = alignEnd,
+            fontFamilyOverride = effectiveFamily,
+            letterSpacingEm = letterSpacingEm,
+        )
         if (androidLayoutAvailable == false) {
-            return ProportionalLineMeasurer.measureTextLines(
-                text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
-            )
+            return fallbackMeasure()
         }
         return try {
-            val probePaint = obtainPaint(fontSizePx, bold, italic, monospace, lang)
+            val probePaint = obtainPaint(effectiveFamily, fontSizePx, bold, italic, monospace, lang)
             val avail = androidLayoutAvailable ?: (probePaint.measureText("M") > 0f).also { androidLayoutAvailable = it }
             if (!avail) {
-                return ProportionalLineMeasurer.measureTextLines(
-                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
-                )
+                return fallbackMeasure()
             }
 
             // Share the exact same Pass 1 StaticLayout builder (greedy soft-hyphen bilingual RU+EN,
@@ -325,7 +359,7 @@ class SmartAndroidLineMeasurer(
                 prepared = dev.vibecoder.folio.core.domain.PreparedLayoutText(text),
                 spans = spans,
                 widthPx = widthPx,
-                fontFamily = fontFamily,
+                fontFamily = effectiveFamily,
                 fontSizePx = fontSizePx,
                 bold = bold,
                 italic = italic,
@@ -336,12 +370,11 @@ class SmartAndroidLineMeasurer(
                 lang = lang,
                 typefaceResolver = typefaceResolver,
                 alignEnd = alignEnd,
+                letterSpacingEm = letterSpacingEm,
             )
 
             if (pass1.lines.isEmpty()) {
-                return ProportionalLineMeasurer.measureTextLines(
-                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
-                )
+                return fallbackMeasure()
             }
 
             val measured = ArrayList<MeasuredLine>(pass1.lines.size)
@@ -351,16 +384,12 @@ class SmartAndroidLineMeasurer(
                 }
             }
             if (measured.isEmpty()) {
-                ProportionalLineMeasurer.measureTextLines(
-                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
-                )
+                fallbackMeasure()
             } else {
                 measured
             }
         } catch (_: Throwable) {
-            ProportionalLineMeasurer.measureTextLines(
-                text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx,
-            )
+            fallbackMeasure()
         }
     }
 
@@ -376,14 +405,16 @@ class SmartAndroidLineMeasurer(
         italic: Boolean,
         monospace: Boolean,
         lang: String,
+        fontFamilyOverride: String?,
     ): Boolean {
+        val effectiveFamily = fontFamilyOverride ?: fontFamily
         if (androidLayoutAvailable == false) {
             return ProportionalLineMeasurer.wouldRollbackExceedComfortableSpace(
                 text, spans, leadingFixedSpaceIndices, lineStart, lineVisibleEnd, targetWidthPx, fontSizePx, bold, italic, monospace, lang,
             )
         }
         return try {
-            val probePaint = obtainPaint(fontSizePx, bold, italic, monospace, lang)
+            val probePaint = obtainPaint(effectiveFamily, fontSizePx, bold, italic, monospace, lang)
             val avail = androidLayoutAvailable ?: (probePaint.measureText("M") > 0f).also { androidLayoutAvailable = it }
             if (!avail) {
                 ProportionalLineMeasurer.wouldRollbackExceedComfortableSpace(
@@ -397,7 +428,7 @@ class SmartAndroidLineMeasurer(
                     lineStart = lineStart,
                     lineVisibleEnd = lineVisibleEnd,
                     targetWidthPx = targetWidthPx,
-                    fontFamily = fontFamily,
+                    fontFamily = effectiveFamily,
                     fontSizePx = fontSizePx,
                     bold = bold,
                     italic = italic,
@@ -454,6 +485,16 @@ class ReflowPaginator(
         val citeHorizontalInsetPx = QuoteCalloutMetrics.horizontalInsetPx(density)
         val quoteInnerPadVPx = QuoteCalloutMetrics.innerPadVPx(density)
         val quoteContPadVPx = QuoteCalloutMetrics.contPadVPx(density)
+        val calloutHorizontalInsetPx = CalloutMetrics.horizontalInsetPx(density)
+        val calloutPadTopPx = CalloutMetrics.padTopPx(density)
+        val calloutPadBottomPx = CalloutMetrics.padBottomPx(density)
+        val calloutPadContTopPx = CalloutMetrics.padContTopPx(density)
+        val calloutKickerBottomGapPx = CalloutMetrics.kickerBottomGapPx(density)
+        val calloutOuterAirPx = CalloutMetrics.outerVerticalAirPx(density)
+        val formulaHorizontalInsetPx = FormulaMetrics.horizontalInsetPx(density)
+        val formulaPadTopPx = FormulaMetrics.padTopPx(density)
+        val formulaPadBottomPx = FormulaMetrics.padBottomPx(density)
+        val formulaOuterAirPx = FormulaMetrics.outerVerticalAirPx(density)
         val epigraphHorizontalInsetPx = EpigraphMetrics.horizontalInsetPx(density)
         val codeLeftInsetPx = (8f * density).roundToInt()
         val listOuterStartPx = ListHangingMetrics.outerStartPx(density)
@@ -461,6 +502,9 @@ class ReflowPaginator(
         val dashSpaces = dashSpacePairResolver(config.fontFamily)
 
         val measurer = measurerFactory(config)
+        val pubBook = if (config.usePublisherTypography) document.publisherStyle else null
+        val pubBodyFont = pubBook?.defaultBodyFontFamily
+        val pubLineHeightMult = pubBook?.defaultLineHeightMultiplier
         val rawPages = mutableListOf<MutableList<PageElementSlice>>()
         var currentSlices = mutableListOf<PageElementSlice>()
         var currentCol = 0
@@ -486,6 +530,13 @@ class ReflowPaginator(
 
         for (blockIdx in blocks.indices) {
             val block = blocks[blockIdx]
+            if (block.pageBreakBefore && currentSlices.isNotEmpty()) {
+                if (currentSlices.any { it.kind != PageSliceKind.EMPTY_LINE }) {
+                    advanceFullPage()
+                } else {
+                    yCursor = 0
+                }
+            }
             when (block) {
                 is BlockNode.EmptyLineBlock -> {
                     val emptyH = (baseFontPx * 0.60f).roundToInt().coerceAtLeast(6)
@@ -509,16 +560,29 @@ class ReflowPaginator(
                 }
 
                 is BlockNode.ImageBlock -> {
+                    val isStandalonePageImage = isStandalonePageImageBlock(
+                        blocks = blocks,
+                        blockIndex = blockIdx,
+                        coverAssetId = document.metadata.coverAssetId,
+                    )
+                    if (isStandalonePageImage && yCursor > 0) {
+                        advanceColumnOrPage()
+                    }
+
                     val captionText = block.plainText
                     val imagePath = document.extractedAssets[block.imageId]
                         ?: document.extractedAssets.entries.firstOrNull { it.key.equals(block.imageId, true) }?.value
                     val dims = imagePath?.let { imageDimensionResolver(it) }?.takeIf { it.first > 0 && it.second > 0 }
 
                     val minImgH = (72f * density).roundToInt().coerceAtMost(columnHeightPx)
-                    val maxImgCapPx = minOf(
-                        (columnHeightPx * 0.44f).roundToInt(),
-                        (320f * density).roundToInt(),
-                    ).coerceAtLeast(minImgH)
+                    val maxImgCapPx = if (isStandalonePageImage) {
+                        (columnHeightPx * 0.94f).roundToInt().coerceAtLeast(minImgH)
+                    } else {
+                        minOf(
+                            (columnHeightPx * 0.44f).roundToInt(),
+                            (320f * density).roundToInt(),
+                        ).coerceAtLeast(minImgH)
+                    }
 
                     val captionSpacerPx = if (captionText.isNotBlank()) (4f * density).roundToInt() else 0
                     val captionHeightPx = if (captionText.isNotBlank()) {
@@ -547,39 +611,63 @@ class ReflowPaginator(
 
                     val captionTotalPx = captionSpacerPx + captionHeightPx
                     val maxImgBoxForColumn = (columnHeightPx - captionTotalPx).coerceAtLeast(minImgH)
+                    val maxCap = minOf(maxImgCapPx, maxImgBoxForColumn)
                     val rawImgBoxH = if (dims != null) {
                         val (natW, natH) = dims
                         ceil(columnWidthPx.toFloat() * natH.toFloat() / natW.toFloat()).roundToInt()
+                    } else if (isStandalonePageImage) {
+                        maxCap
                     } else {
                         minOf((columnHeightPx * 0.34f).roundToInt(), (260f * density).roundToInt())
                     }
-                    val imgBoxH = rawImgBoxH.coerceIn(minImgH, minOf(maxImgCapPx, maxImgBoxForColumn))
+                    val imgBoxH = rawImgBoxH.coerceIn(minImgH, maxCap)
                     val totalImgSliceH = (imgBoxH + captionTotalPx).coerceAtMost(columnHeightPx)
 
-                    val imgTopGapCandidate = (baseFontPx * 0.18f).roundToInt()
-                    val effectiveTopGap = if (yCursor > 0) imgTopGapCandidate else 0
-                    if (yCursor > 0 && yCursor + effectiveTopGap + totalImgSliceH > columnHeightPx) {
+                    if (isStandalonePageImage) {
+                        currentSlices += PageElementSlice(
+                            bodyIndex = 0,
+                            blockIndex = blockIdx,
+                            startOffset = 0,
+                            endOffset = captionText.length,
+                            text = captionText,
+                            kind = PageSliceKind.IMAGE,
+                            columnIndex = currentCol,
+                            yTopPx = 0,
+                            heightPx = totalImgSliceH,
+                            topGapPx = 0,
+                            bottomGapPx = 0,
+                            imageId = block.imageId,
+                            imageCaption = block.caption,
+                            imageHeightPx = imgBoxH,
+                        )
+                        yCursor = totalImgSliceH
                         advanceColumnOrPage()
+                    } else {
+                        val imgTopGapCandidate = (baseFontPx * 0.18f).roundToInt()
+                        val effectiveTopGap = if (yCursor > 0) imgTopGapCandidate else 0
+                        if (yCursor > 0 && yCursor + effectiveTopGap + totalImgSliceH > columnHeightPx) {
+                            advanceColumnOrPage()
+                        }
+                        val topGapOnPage = if (yCursor > 0) imgTopGapCandidate else 0
+                        val bottomGapPx = (baseFontPx * 0.35f).roundToInt().coerceAtLeast(proseGapPx)
+                        currentSlices += PageElementSlice(
+                            bodyIndex = 0,
+                            blockIndex = blockIdx,
+                            startOffset = 0,
+                            endOffset = captionText.length,
+                            text = captionText,
+                            kind = PageSliceKind.IMAGE,
+                            columnIndex = currentCol,
+                            yTopPx = yCursor + topGapOnPage,
+                            heightPx = totalImgSliceH,
+                            topGapPx = topGapOnPage,
+                            bottomGapPx = bottomGapPx,
+                            imageId = block.imageId,
+                            imageCaption = block.caption,
+                            imageHeightPx = imgBoxH,
+                        )
+                        yCursor += topGapOnPage + totalImgSliceH + bottomGapPx
                     }
-                    val topGapOnPage = if (yCursor > 0) imgTopGapCandidate else 0
-                    val bottomGapPx = (baseFontPx * 0.35f).roundToInt().coerceAtLeast(proseGapPx)
-                    currentSlices += PageElementSlice(
-                        bodyIndex = 0,
-                        blockIndex = blockIdx,
-                        startOffset = 0,
-                        endOffset = captionText.length,
-                        text = captionText,
-                        kind = PageSliceKind.IMAGE,
-                        columnIndex = currentCol,
-                        yTopPx = yCursor + topGapOnPage,
-                        heightPx = totalImgSliceH,
-                        topGapPx = topGapOnPage,
-                        bottomGapPx = bottomGapPx,
-                        imageId = block.imageId,
-                        imageCaption = block.caption,
-                        imageHeightPx = imgBoxH,
-                    )
-                    yCursor += topGapOnPage + totalImgSliceH + bottomGapPx
                 }
 
                 is BlockNode.TableBlock -> {
@@ -614,6 +702,7 @@ class ReflowPaginator(
 
                     if (bodyStyled.text.isNotEmpty()) {
                         val epigraphSp = config.fontSizeSp * EpigraphMetrics.BODY_FONT_SIZE_SCALE
+                        val effLineMult = pubLineHeightMult ?: config.lineSpacingMultiplier
                         emitStyledSlices(
                             blockIdx = blockIdx,
                             baseOffsetInBlock = 0,
@@ -622,7 +711,7 @@ class ReflowPaginator(
                             widthPx = epigraphWidthPx,
                             fontSizePx = resolveSpPx(epigraphSp),
                             fontSizeSp = epigraphSp,
-                            explicitLineHeightPx = ceil(resolveSpPx(epigraphSp * config.lineSpacingMultiplier)).roundToInt(),
+                            explicitLineHeightPx = ceil(resolveSpPx(epigraphSp * effLineMult)).roundToInt(),
                             bold = false,
                             italic = true,
                             monospace = false,
@@ -638,6 +727,8 @@ class ReflowPaginator(
                             } else {
                                 epigraphBottomGapPx
                             },
+                            overrideFontFamily = pubBodyFont,
+                            overrideLineHeightMultiplier = pubLineHeightMult,
                             dashSpaces = dashSpaces,
                             config = config,
                             measurer = measurer,
@@ -659,6 +750,7 @@ class ReflowPaginator(
                         }
                         val baseOff = if (hasLeadingNewline) bodyStyled.text.length else 0
                         val authorSp = config.fontSizeSp * EpigraphMetrics.AUTHOR_FONT_SIZE_SCALE
+                        val effLineMult = pubLineHeightMult ?: config.lineSpacingMultiplier
                         emitStyledSlices(
                             blockIdx = blockIdx,
                             baseOffsetInBlock = baseOff,
@@ -667,7 +759,7 @@ class ReflowPaginator(
                             widthPx = epigraphWidthPx,
                             fontSizePx = resolveSpPx(authorSp),
                             fontSizeSp = authorSp,
-                            explicitLineHeightPx = ceil(resolveSpPx(authorSp * config.lineSpacingMultiplier)).roundToInt(),
+                            explicitLineHeightPx = ceil(resolveSpPx(authorSp * effLineMult)).roundToInt(),
                             bold = false,
                             italic = false,
                             monospace = false,
@@ -680,6 +772,8 @@ class ReflowPaginator(
                             topGapFirstSlicePx = if (bodyStyled.text.isEmpty()) epigraphTopGapPx else 0,
                             bottomGapLastSlicePx = epigraphBottomGapPx,
                             leadingSkipChars = if (hasLeadingNewline) 1 else 0,
+                            overrideFontFamily = pubBodyFont,
+                            overrideLineHeightMultiplier = pubLineHeightMult,
                             dashSpaces = dashSpaces,
                             config = config,
                             measurer = measurer,
@@ -700,7 +794,8 @@ class ReflowPaginator(
                     )
                     val itemBodyWidthPx = (columnWidthPx - listOuterStartPx - markerSlotPx).coerceAtLeast(80)
                     val listSp = config.fontSizeSp.toFloat()
-                    val listLineHeightPx = ceil(resolveSpPx(listSp * config.lineSpacingMultiplier)).roundToInt()
+                    val effListLineMult = pubLineHeightMult ?: config.lineSpacingMultiplier
+                    val listLineHeightPx = ceil(resolveSpPx(listSp * effListLineMult)).roundToInt()
                     val itemGapPx = (listLineHeightPx * 0.30f).roundToInt().coerceAtLeast((baseFontPx * 0.32f).roundToInt())
                     val prevBlock = blocks.getOrNull(blockIdx - 1)
                     val nextBlock = blocks.getOrNull(blockIdx + 1)
@@ -711,6 +806,8 @@ class ReflowPaginator(
                         is BlockNode.ListBlock,
                         is BlockNode.EpigraphBlock,
                         is BlockNode.QuoteBlock,
+                        is BlockNode.CalloutBlock,
+                        is BlockNode.FormulaBlock,
                         -> 0
                         else -> ((listLineHeightPx * 0.55f).roundToInt() - proseGapPx)
                             .coerceAtLeast((baseFontPx * 0.32f).roundToInt())
@@ -759,6 +856,8 @@ class ReflowPaginator(
                             listMarker = markerLabel,
                             listMarkerSlotPx = markerSlotPx,
                             listOrdered = block.ordered,
+                            overrideFontFamily = pubBodyFont,
+                            overrideLineHeightMultiplier = pubLineHeightMult,
                             dashSpaces = dashSpaces,
                             config = config,
                             measurer = measurer,
@@ -781,9 +880,12 @@ class ReflowPaginator(
                     val prevBlock = blocks.getOrNull(blockIdx - 1)
                     val nextBlock = blocks.getOrNull(blockIdx + 1)
                     val precededByCiteSubtitle = prevBlock is BlockNode.SubtitleBlock && prevBlock.inCite
+                    val quoteOverrideFont = if (pubBook != null) block.publisherStyle?.fontFamily ?: pubBodyFont else null
+                    val quoteOverrideLineMult = if (pubBook != null) block.publisherStyle?.lineHeightMultiplier ?: pubLineHeightMult else null
+                    val effQuoteLineMult = quoteOverrideLineMult ?: config.lineSpacingMultiplier
                     val quoteSp = config.fontSizeSp * QuoteCalloutMetrics.FONT_SIZE_SCALE
                     val quoteFontPx = resolveSpPx(quoteSp)
-                    val quoteLineHeightPx = ceil(resolveSpPx(quoteSp * config.lineSpacingMultiplier)).roundToInt().coerceAtLeast(12)
+                    val quoteLineHeightPx = ceil(resolveSpPx(quoteSp * effQuoteLineMult)).roundToInt().coerceAtLeast(12)
                     val quoteWidthPx = (columnWidthPx - citeHorizontalInsetPx).coerceAtLeast(80)
                     val quoteParaGapPx = (quoteLineHeightPx * 0.28f).roundToInt().coerceAtLeast(proseGapPx)
                     val quoteOuterTopGapPx = when {
@@ -824,6 +926,7 @@ class ReflowPaginator(
                             explicitLineHeightPx = quoteLineHeightPx,
                             fontSizeSp = quoteSp,
                             spans = firstPara.spans,
+                            fontFamilyOverride = quoteOverrideFont,
                         )
                         if (firstParaLines.size <= 3) {
                             val minNeeded = quoteOuterTopGapPx +
@@ -886,6 +989,8 @@ class ReflowPaginator(
                             boxBottomPadContinuationPx = quoteContPadVPx,
                             inCite = true,
                             leadingSkipChars = if (hasLeadingNewline) 1 else 0,
+                            overrideFontFamily = quoteOverrideFont,
+                            overrideLineHeightMultiplier = quoteOverrideLineMult,
                             dashSpaces = dashSpaces,
                             config = config,
                             measurer = measurer,
@@ -899,17 +1004,371 @@ class ReflowPaginator(
                     }
                 }
 
-                else -> {
-                    if (block is BlockNode.SectionTitleBlock && block.pageBreakBefore && currentSlices.isNotEmpty()) {
-                        advanceFullPage()
+                is BlockNode.CalloutBlock -> {
+                    val kickerStyled = block.kicker?.takeIf { it.text.isNotEmpty() }
+                    val bodyParas = block.paragraphs.filter { it.text.isNotEmpty() }
+                    if (kickerStyled == null && bodyParas.isEmpty()) continue
+
+                    val prevBlock = blocks.getOrNull(blockIdx - 1)
+                    val nextBlock = blocks.getOrNull(blockIdx + 1)
+                    val calloutWidthPx = (columnWidthPx - calloutHorizontalInsetPx).coerceAtLeast(80)
+
+                    val kickerSp = CalloutMetrics.kickerFontSizeSp(config.fontSizeSp)
+                    val kickerFontPx = resolveSpPx(kickerSp)
+                    val kickerLineHeightPx = ceil(resolveSpPx(kickerSp * CalloutMetrics.KICKER_LINE_HEIGHT_MULT))
+                        .roundToInt()
+                        .coerceAtLeast(12)
+
+                    val bodyOverrideFont = if (pubBook != null) block.publisherStyle?.fontFamily ?: pubBodyFont else null
+                    val bodyOverrideLineMult = if (pubBook != null) block.publisherStyle?.lineHeightMultiplier ?: pubLineHeightMult else null
+                    val effBodyLineMult = bodyOverrideLineMult ?: config.lineSpacingMultiplier
+                    val bodySp = config.fontSizeSp * CalloutMetrics.BODY_FONT_SCALE
+                    val bodyFontPx = resolveSpPx(bodySp)
+                    val bodyLineHeightPx = ceil(resolveSpPx(bodySp * effBodyLineMult)).roundToInt().coerceAtLeast(12)
+                    val bodyParaGapPx = (bodyLineHeightPx * 0.26f).roundToInt().coerceAtLeast((4f * density).roundToInt())
+
+                    val prevBottomGapOnCol = currentSlices.lastOrNull()?.takeIf { it.columnIndex == currentCol }?.bottomGapPx ?: 0
+                    val calloutOuterTopGapPx = when (prevBlock) {
+                        is BlockNode.EmptyLineBlock -> 0
+                        else -> (calloutOuterAirPx - prevBottomGapOnCol).coerceAtLeast(0)
+                    }
+                    val calloutOuterBottomGapPx = when (nextBlock) {
+                        is BlockNode.EmptyLineBlock -> 0
+                        else -> calloutOuterAirPx
                     }
 
+                    // Keep-with-next: never leave the kicker orphaned at the bottom of a page without >= 1 body line
+                    if (yCursor > 0 && kickerStyled != null && bodyParas.isNotEmpty()) {
+                        val preparedKicker = ReaderTypography.prepareForLayout(
+                            text = kickerStyled.text,
+                            spans = kickerStyled.spans,
+                            isMonospaceBlock = false,
+                            dashSpaces = dashSpaces,
+                            normalizeLeadingMarkerAtStart = true,
+                        )
+                        val kickerLines = measurer.measureTextLines(
+                            text = preparedKicker.text,
+                            widthPx = calloutWidthPx,
+                            fontSizePx = kickerFontPx,
+                            lineSpacingMultiplier = CalloutMetrics.KICKER_LINE_HEIGHT_MULT,
+                            bold = true,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = false,
+                            hyphenation = false,
+                            firstLineIndentPx = 0,
+                            lang = config.lang,
+                            explicitLineHeightPx = kickerLineHeightPx,
+                            fontSizeSp = kickerSp,
+                            spans = kickerStyled.spans,
+                            fontFamilyOverride = CalloutMetrics.KICKER_FONT_FAMILY,
+                            letterSpacingEm = CalloutMetrics.KICKER_LETTER_SPACING_EM,
+                        )
+                        val firstBody = bodyParas.first()
+                        val preparedFirstBody = ReaderTypography.prepareForLayout(
+                            text = firstBody.text,
+                            spans = firstBody.spans,
+                            isMonospaceBlock = false,
+                            dashSpaces = dashSpaces,
+                            normalizeLeadingMarkerAtStart = true,
+                        )
+                        val firstBodyLines = measurer.measureTextLines(
+                            text = preparedFirstBody.text,
+                            widthPx = calloutWidthPx,
+                            fontSizePx = bodyFontPx,
+                            lineSpacingMultiplier = effBodyLineMult,
+                            bold = false,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = config.justified,
+                            hyphenation = config.hyphenation,
+                            firstLineIndentPx = 0,
+                            lang = config.lang,
+                            explicitLineHeightPx = bodyLineHeightPx,
+                            fontSizeSp = bodySp,
+                            spans = firstBody.spans,
+                            fontFamilyOverride = bodyOverrideFont,
+                        )
+                        val firstLineMinBottomPad = if (firstBodyLines.size <= 1) {
+                            if (bodyParas.size == 1) calloutPadBottomPx else bodyParaGapPx
+                        } else {
+                            0
+                        }
+                        val minNeeded = calloutOuterTopGapPx +
+                            calloutPadTopPx +
+                            kickerLines.sumOf { it.heightPx } +
+                            calloutKickerBottomGapPx +
+                            (firstBodyLines.firstOrNull()?.heightPx ?: bodyLineHeightPx) +
+                            firstLineMinBottomPad
+                        if (yCursor + minNeeded > columnHeightPx) {
+                            advanceColumnOrPage()
+                        }
+                    }
+
+                    val emittedRefs = ArrayList<Pair<MutableList<PageElementSlice>, Int>>(bodyParas.size + 2)
+                    fun recordCalloutSlice(slice: PageElementSlice) {
+                        currentSlices += slice
+                        emittedRefs += currentSlices to currentSlices.lastIndex
+                    }
+
+                    var runningOffset = 0
+                    if (kickerStyled != null) {
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = 0,
+                            fullStyled = kickerStyled,
+                            kind = PageSliceKind.CALLOUT_KICKER,
+                            widthPx = calloutWidthPx,
+                            fontSizePx = kickerFontPx,
+                            fontSizeSp = kickerSp,
+                            explicitLineHeightPx = kickerLineHeightPx,
+                            bold = true,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = false,
+                            hyphenation = false,
+                            firstLineIndentPx = 0,
+                            firstLineIndentSp = 0f,
+                            topGapFirstSlicePx = calloutOuterTopGapPx,
+                            bottomGapLastSlicePx = if (bodyParas.isEmpty()) calloutOuterBottomGapPx else 0,
+                            boxTopPadFirstSlicePx = calloutPadTopPx,
+                            boxTopPadContinuationPx = calloutPadContTopPx,
+                            boxBottomPadLastSlicePx = if (bodyParas.isEmpty()) calloutPadBottomPx else calloutKickerBottomGapPx,
+                            boxBottomPadContinuationPx = 0,
+                            overrideFontFamily = CalloutMetrics.KICKER_FONT_FAMILY,
+                            overrideAlign = BlockTextAlignment.LEFT,
+                            letterSpacingEm = CalloutMetrics.KICKER_LETTER_SPACING_EM,
+                            dashSpaces = dashSpaces,
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = ::recordCalloutSlice,
+                        )
+                        runningOffset += kickerStyled.text.length
+                    }
+
+                    bodyParas.forEachIndexed { pIdx, paraStyled ->
+                        val hasLeadingNewline = kickerStyled != null || pIdx > 0
+                        val rawStyled = if (hasLeadingNewline) {
+                            val shifted = paraStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                            StyledText("\n" + paraStyled.text, shifted)
+                        } else {
+                            paraStyled
+                        }
+                        val isVeryFirst = kickerStyled == null && pIdx == 0
+                        val isVeryLast = pIdx == bodyParas.lastIndex
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = runningOffset,
+                            fullStyled = rawStyled,
+                            kind = PageSliceKind.CALLOUT_BODY,
+                            widthPx = calloutWidthPx,
+                            fontSizePx = bodyFontPx,
+                            fontSizeSp = bodySp,
+                            explicitLineHeightPx = bodyLineHeightPx,
+                            bold = false,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = config.justified,
+                            hyphenation = config.hyphenation,
+                            firstLineIndentPx = 0,
+                            firstLineIndentSp = 0f,
+                            topGapFirstSlicePx = if (isVeryFirst) calloutOuterTopGapPx else 0,
+                            bottomGapLastSlicePx = if (isVeryLast) calloutOuterBottomGapPx else 0,
+                            boxTopPadFirstSlicePx = if (isVeryFirst) calloutPadTopPx else 0,
+                            boxTopPadContinuationPx = calloutPadContTopPx,
+                            boxBottomPadLastSlicePx = if (isVeryLast) calloutPadBottomPx else bodyParaGapPx,
+                            boxBottomPadContinuationPx = 0,
+                            leadingSkipChars = if (hasLeadingNewline) 1 else 0,
+                            overrideFontFamily = bodyOverrideFont,
+                            overrideLineHeightMultiplier = bodyOverrideLineMult,
+                            dashSpaces = dashSpaces,
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = ::recordCalloutSlice,
+                        )
+                        runningOffset += rawStyled.text.length
+                    }
+
+                    for (i in emittedRefs.indices) {
+                        val (pageList, idxInPage) = emittedRefs[i]
+                        val s = pageList[idxInPage]
+                        val isFirstOfContainer = i == 0
+                        val isLastOfContainer = i == emittedRefs.lastIndex
+                        val tornAtBottomOfColumn = if (!isLastOfContainer) {
+                            val (nextPageList, nextIdx) = emittedRefs[i + 1]
+                            nextPageList !== pageList || nextPageList[nextIdx].columnIndex != s.columnIndex
+                        } else {
+                            false
+                        }
+                        val stripBottomPad = tornAtBottomOfColumn && s.boxBottomPadPx > 0
+                        pageList[idxInPage] = s.copy(
+                            isContainerStart = isFirstOfContainer,
+                            isContainerEnd = isLastOfContainer,
+                            boxBottomPadPx = if (stripBottomPad) 0 else s.boxBottomPadPx,
+                            heightPx = if (stripBottomPad) (s.heightPx - s.boxBottomPadPx).coerceAtLeast(1) else s.heightPx,
+                        )
+                    }
+                }
+
+                is BlockNode.FormulaBlock -> {
+                    val formulaParas = block.paragraphs.filter { it.text.isNotEmpty() }
+                    if (formulaParas.isEmpty()) continue
+
+                    val prevBlock = blocks.getOrNull(blockIdx - 1)
+                    val nextBlock = blocks.getOrNull(blockIdx + 1)
+                    val formulaWidthPx = (columnWidthPx - formulaHorizontalInsetPx).coerceAtLeast(80)
+                    val formulaOverrideFont = if (pubBook != null) block.publisherStyle?.fontFamily ?: pubBodyFont else null
+                    val rawLineMult = (if (pubBook != null) block.publisherStyle?.lineHeightMultiplier ?: pubLineHeightMult else null)
+                        ?: config.lineSpacingMultiplier
+                    val effFormulaLineMult = FormulaMetrics.effectiveLineSpacing(rawLineMult)
+                    val formulaSp = config.fontSizeSp * FormulaMetrics.FONT_SIZE_SCALE
+                    val formulaFontPx = resolveSpPx(formulaSp)
+                    val formulaLineHeightPx = ceil(resolveSpPx(formulaSp * effFormulaLineMult)).roundToInt().coerceAtLeast(12)
+                    val formulaParaGapPx = (formulaLineHeightPx * 0.22f).roundToInt().coerceAtLeast((4f * density).roundToInt())
+
+                    val prevBottomGapOnCol = currentSlices.lastOrNull()?.takeIf { it.columnIndex == currentCol }?.bottomGapPx ?: 0
+                    val formulaOuterTopGapPx = when (prevBlock) {
+                        is BlockNode.EmptyLineBlock -> 0
+                        else -> (formulaOuterAirPx - prevBottomGapOnCol).coerceAtLeast(0)
+                    }
+                    val formulaOuterBottomGapPx = when (nextBlock) {
+                        is BlockNode.EmptyLineBlock -> 0
+                        else -> formulaOuterAirPx
+                    }
+
+                    // Keep the entire formula intact on one page whenever its height is < 35% of screen height
+                    if (yCursor > 0) {
+                        var totalLinesHeight = 0
+                        for (para in formulaParas) {
+                            val prepared = ReaderTypography.prepareForLayout(
+                                text = para.text,
+                                spans = para.spans,
+                                isMonospaceBlock = false,
+                                dashSpaces = dashSpaces,
+                                normalizeLeadingMarkerAtStart = true,
+                            )
+                            val pLines = measurer.measureTextLines(
+                                text = prepared.text,
+                                widthPx = formulaWidthPx,
+                                fontSizePx = formulaFontPx,
+                                lineSpacingMultiplier = effFormulaLineMult,
+                                bold = false,
+                                italic = false,
+                                monospace = false,
+                                centered = false,
+                                justified = false,
+                                hyphenation = false,
+                                firstLineIndentPx = 0,
+                                lang = config.lang,
+                                explicitLineHeightPx = formulaLineHeightPx,
+                                fontSizeSp = formulaSp,
+                                spans = para.spans,
+                                fontFamilyOverride = formulaOverrideFont,
+                            )
+                            totalLinesHeight += pLines.sumOf { it.heightPx }
+                        }
+                        val totalFormulaBoxHeight = formulaPadTopPx +
+                            totalLinesHeight +
+                            (formulaParas.size - 1).coerceAtLeast(0) * formulaParaGapPx +
+                            formulaPadBottomPx
+                        val keepTogetherMaxPx = (config.viewportHeightPx * FormulaMetrics.KEEP_TOGETHER_MAX_HEIGHT_RATIO).roundToInt()
+                        if (
+                            totalFormulaBoxHeight <= keepTogetherMaxPx &&
+                            totalFormulaBoxHeight <= columnHeightPx &&
+                            yCursor + formulaOuterTopGapPx + totalFormulaBoxHeight > columnHeightPx
+                        ) {
+                            advanceColumnOrPage()
+                        }
+                    }
+
+                    val emittedRefs = ArrayList<Pair<MutableList<PageElementSlice>, Int>>(formulaParas.size + 1)
+                    fun recordFormulaSlice(slice: PageElementSlice) {
+                        currentSlices += slice
+                        emittedRefs += currentSlices to currentSlices.lastIndex
+                    }
+
+                    var runningOffset = 0
+                    formulaParas.forEachIndexed { pIdx, paraStyled ->
+                        val hasLeadingNewline = pIdx > 0
+                        val rawStyled = if (hasLeadingNewline) {
+                            val shifted = paraStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                            StyledText("\n" + paraStyled.text, shifted)
+                        } else {
+                            paraStyled
+                        }
+                        val isFirstPara = pIdx == 0
+                        val isLastPara = pIdx == formulaParas.lastIndex
+                        emitStyledSlices(
+                            blockIdx = blockIdx,
+                            baseOffsetInBlock = runningOffset,
+                            fullStyled = rawStyled,
+                            kind = PageSliceKind.FORMULA,
+                            widthPx = formulaWidthPx,
+                            fontSizePx = formulaFontPx,
+                            fontSizeSp = formulaSp,
+                            explicitLineHeightPx = formulaLineHeightPx,
+                            bold = false,
+                            italic = false,
+                            monospace = false,
+                            centered = false,
+                            justified = false,
+                            hyphenation = false,
+                            firstLineIndentPx = 0,
+                            firstLineIndentSp = 0f,
+                            topGapFirstSlicePx = if (isFirstPara) formulaOuterTopGapPx else 0,
+                            bottomGapLastSlicePx = if (isLastPara) formulaOuterBottomGapPx else 0,
+                            boxTopPadFirstSlicePx = if (isFirstPara) formulaPadTopPx else 0,
+                            boxTopPadContinuationPx = formulaPadTopPx,
+                            boxBottomPadLastSlicePx = if (isLastPara) formulaPadBottomPx else formulaParaGapPx,
+                            boxBottomPadContinuationPx = formulaPadBottomPx,
+                            leadingSkipChars = if (hasLeadingNewline) 1 else 0,
+                            overrideFontFamily = formulaOverrideFont,
+                            overrideAlign = BlockTextAlignment.LEFT,
+                            overrideLineHeightMultiplier = effFormulaLineMult,
+                            dashSpaces = dashSpaces,
+                            config = config,
+                            measurer = measurer,
+                            columnHeightPx = columnHeightPx,
+                            getCursor = { currentCol to yCursor },
+                            setCursor = { yCursor = it },
+                            advance = ::advanceColumnOrPage,
+                            appendSlice = ::recordFormulaSlice,
+                        )
+                        runningOffset += rawStyled.text.length
+                    }
+
+                    for (i in emittedRefs.indices) {
+                        val (pageList, idxInPage) = emittedRefs[i]
+                        val s = pageList[idxInPage]
+                        pageList[idxInPage] = s.copy(
+                            isContainerStart = i == 0,
+                            isContainerEnd = i == emittedRefs.lastIndex,
+                        )
+                    }
+                }
+
+                else -> {
                     val nextBlock = blocks.getOrNull(blockIdx + 1)
                     val citeSubtitleFollowedByQuote = block is BlockNode.SubtitleBlock &&
                         block.inCite &&
                         nextBlock is BlockNode.QuoteBlock
                     val spec = describeTextualBlock(
                         block = block,
+                        config = config,
+                        resolveSpPx = resolveSpPx,
+                        pubBook = pubBook,
                         baseFontPx = baseFontPx,
                         firstLineIndentPx = firstLineIndentPx,
                         bulletIndentPx = bulletFirstLineIndentPx,
@@ -929,6 +1388,7 @@ class ReflowPaginator(
                         block is BlockNode.SubtitleBlock && block.inCite -> quoteInnerPadVPx
                         else -> 0
                     }
+                    val effLineMult = spec.overrideLineHeightMultiplier ?: config.lineSpacingMultiplier
 
                     // Keep-with-next for headings (SubtitleBlock and non-page-break SectionTitleBlock):
                     // never leave a heading orphaned at the very bottom of a page without at least 1 line of content below it.
@@ -939,7 +1399,7 @@ class ReflowPaginator(
                         nextBlock !is BlockNode.EmptyLineBlock
                     ) {
                         val headingSp = config.fontSizeSp * spec.fontSizeScale
-                        val headingLineH = ceil(resolveSpPx(headingSp * config.lineSpacingMultiplier)).roundToInt().coerceAtLeast(12)
+                        val headingLineH = ceil(resolveSpPx(headingSp * effLineMult)).roundToInt().coerceAtLeast(12)
                         val headingWidthPx = (columnWidthPx - spec.extraHorizontalInsetPx).coerceAtLeast(80)
                         val preparedHeading = ReaderTypography.prepareForLayout(
                             text = spec.styledText.text,
@@ -952,7 +1412,7 @@ class ReflowPaginator(
                             text = preparedHeading.text,
                             widthPx = headingWidthPx,
                             fontSizePx = resolveSpPx(headingSp),
-                            lineSpacingMultiplier = config.lineSpacingMultiplier,
+                            lineSpacingMultiplier = effLineMult,
                             bold = spec.bold,
                             italic = spec.italic,
                             monospace = spec.monospace,
@@ -964,11 +1424,27 @@ class ReflowPaginator(
                             explicitLineHeightPx = headingLineH,
                             fontSizeSp = headingSp,
                             spans = spec.styledText.spans,
+                            alignEnd = spec.alignEnd,
+                            fontFamilyOverride = spec.overrideFontFamily,
                         )
-                        val followerMinH = if (citeSubtitleFollowedByQuote) {
-                            ceil(resolveSpPx(config.fontSizeSp * QuoteCalloutMetrics.FONT_SIZE_SCALE * config.lineSpacingMultiplier)).roundToInt() + quoteContPadVPx
-                        } else {
-                            baseLineHeightPx
+                        val followerMinH = when {
+                            citeSubtitleFollowedByQuote ->
+                                ceil(resolveSpPx(config.fontSizeSp * QuoteCalloutMetrics.FONT_SIZE_SCALE * effLineMult)).roundToInt() + quoteContPadVPx
+                            nextBlock is BlockNode.CalloutBlock -> {
+                                val kH = if (nextBlock.kicker?.text?.isNotEmpty() == true) {
+                                    val kSp = CalloutMetrics.kickerFontSizeSp(config.fontSizeSp)
+                                    ceil(resolveSpPx(kSp * CalloutMetrics.KICKER_LINE_HEIGHT_MULT)).roundToInt() + calloutKickerBottomGapPx
+                                } else {
+                                    0
+                                }
+                                calloutPadTopPx + kH + ceil(resolveSpPx(config.fontSizeSp * CalloutMetrics.BODY_FONT_SCALE * effLineMult)).roundToInt()
+                            }
+                            nextBlock is BlockNode.FormulaBlock -> {
+                                val fSp = config.fontSizeSp * FormulaMetrics.FONT_SIZE_SCALE
+                                val fLineH = ceil(resolveSpPx(fSp * FormulaMetrics.effectiveLineSpacing(effLineMult))).roundToInt()
+                                formulaPadTopPx + nextBlock.paragraphs.size.coerceIn(1, 3) * fLineH + formulaPadBottomPx
+                            }
+                            else -> baseLineHeightPx
                         }
                         val neededForHeadingAndFollower = spec.topGapPx +
                             citeSubBoxTop +
@@ -1004,8 +1480,14 @@ class ReflowPaginator(
                         val blockSp = config.fontSizeSp * spec.fontSizeScale
                         val blockIndentSp = when {
                             spec.firstLineIndentPx <= 0 -> 0f
+                            spec.overrideFirstLineIndentEm != null -> config.fontSizeSp * spec.overrideFirstLineIndentEm
                             spec.kind == PageSliceKind.QUOTE || spec.isBulletItem -> config.fontSizeSp * 0.65f
                             else -> config.fontSizeSp * 1.25f
+                        }
+                        val effectiveJustify = when (spec.overrideAlign) {
+                            BlockTextAlignment.JUSTIFY -> true
+                            BlockTextAlignment.LEFT, BlockTextAlignment.CENTER, BlockTextAlignment.RIGHT -> false
+                            BlockTextAlignment.DEFAULT -> config.justified && spec.allowJustify
                         }
                         emitStyledSlices(
                             blockIdx = blockIdx,
@@ -1015,12 +1497,13 @@ class ReflowPaginator(
                             widthPx = (columnWidthPx - spec.extraHorizontalInsetPx).coerceAtLeast(80),
                             fontSizePx = resolveSpPx(blockSp),
                             fontSizeSp = blockSp,
-                            explicitLineHeightPx = ceil(resolveSpPx(blockSp * config.lineSpacingMultiplier)).roundToInt(),
+                            explicitLineHeightPx = ceil(resolveSpPx(blockSp * effLineMult)).roundToInt(),
                             bold = spec.bold,
                             italic = spec.italic,
                             monospace = spec.monospace,
                             centered = spec.centered,
-                            justified = config.justified && spec.allowJustify,
+                            alignEnd = spec.alignEnd,
+                            justified = effectiveJustify,
                             hyphenation = config.hyphenation && spec.allowHyphenation,
                             firstLineIndentPx = spec.firstLineIndentPx,
                             firstLineIndentSp = blockIndentSp,
@@ -1033,6 +1516,11 @@ class ReflowPaginator(
                             depth = spec.depth,
                             isBulletItem = spec.isBulletItem,
                             inCite = spec.inCite,
+                            overrideFontFamily = spec.overrideFontFamily,
+                            overrideAlign = spec.overrideAlign,
+                            overrideFontScale = spec.overrideFontScale,
+                            overrideLineHeightMultiplier = spec.overrideLineHeightMultiplier,
+                            overrideFirstLineIndentEm = spec.overrideFirstLineIndentEm,
                             dashSpaces = dashSpaces,
                             config = config,
                             measurer = measurer,
@@ -1151,6 +1639,12 @@ class ReflowPaginator(
         listMarker: String? = null,
         listMarkerSlotPx: Int = 0,
         listOrdered: Boolean = false,
+        overrideFontFamily: String? = null,
+        overrideAlign: BlockTextAlignment = BlockTextAlignment.DEFAULT,
+        overrideFontScale: Float? = null,
+        overrideLineHeightMultiplier: Float? = null,
+        overrideFirstLineIndentEm: Float? = null,
+        letterSpacingEm: Float = 0f,
         dashSpaces: DashSpacePair = DashSpacePair.NBSP_AND_SPACE,
         config: PaginationConfig,
         measurer: BlockLineMeasurer,
@@ -1196,11 +1690,12 @@ class ReflowPaginator(
             preparedMeasureTarget.leadingFixedSpaceIndices
         }
 
+        val effLineSpacingMult = overrideLineHeightMultiplier ?: config.lineSpacingMultiplier
         val rawLines = measurer.measureTextLines(
             text = normalizedMeasureTarget,
             widthPx = widthPx,
             fontSizePx = fontSizePx,
-            lineSpacingMultiplier = config.lineSpacingMultiplier,
+            lineSpacingMultiplier = effLineSpacingMult,
             bold = bold,
             italic = italic,
             monospace = monospace,
@@ -1214,6 +1709,8 @@ class ReflowPaginator(
             firstLineIndentSp = firstLineIndentSp,
             spans = shiftedSpansForMeasure,
             alignEnd = alignEnd,
+            fontFamilyOverride = overrideFontFamily,
+            letterSpacingEm = letterSpacingEm,
         )
 
         val lines = if (leadingShift > 0 && rawLines.isNotEmpty()) {
@@ -1367,6 +1864,7 @@ class ReflowPaginator(
                             italic = italic,
                             monospace = monospace,
                             lang = config.lang,
+                            fontFamilyOverride = overrideFontFamily,
                         )
                         if (exceedsComfort) {
                             return Triple(candidateEnd, false, true)
@@ -1398,7 +1896,7 @@ class ReflowPaginator(
                         text = candidateText,
                         widthPx = widthPx,
                         fontSizePx = fontSizePx,
-                        lineSpacingMultiplier = config.lineSpacingMultiplier,
+                        lineSpacingMultiplier = effLineSpacingMult,
                         bold = bold,
                         italic = italic,
                         monospace = monospace,
@@ -1413,6 +1911,8 @@ class ReflowPaginator(
                         justifyLastLine = candidateJustifyLastLine,
                         spans = candidateSpans,
                         alignEnd = alignEnd,
+                        fontFamilyOverride = overrideFontFamily,
+                        letterSpacingEm = letterSpacingEm,
                     )
                     val verifiedHeight = verifiedLines.sumOf { it.heightPx }
                     if (verifiedHeight <= maxSliceHeight) {
@@ -1483,6 +1983,11 @@ class ReflowPaginator(
                     bottomGapPx = bottomGap,
                     boxTopPadPx = boxTopPadOnThisPage,
                     boxBottomPadPx = boxBottomPadOnThisPage,
+                    overrideFontFamily = overrideFontFamily,
+                    overrideAlign = overrideAlign,
+                    overrideFontScale = overrideFontScale,
+                    overrideLineHeightMultiplier = overrideLineHeightMultiplier,
+                    overrideFirstLineIndentEm = overrideFirstLineIndentEm,
                 ),
             )
 
@@ -1497,7 +2002,7 @@ class ReflowPaginator(
                         text = remainingText,
                         widthPx = widthPx,
                         fontSizePx = fontSizePx,
-                        lineSpacingMultiplier = config.lineSpacingMultiplier,
+                        lineSpacingMultiplier = effLineSpacingMult,
                         bold = bold,
                         italic = italic,
                         monospace = monospace,
@@ -1511,6 +2016,8 @@ class ReflowPaginator(
                         firstLineIndentSp = 0f,
                         spans = remainingSpans,
                         alignEnd = alignEnd,
+                        fontFamilyOverride = overrideFontFamily,
+                        letterSpacingEm = letterSpacingEm,
                     )
                     currentLines = remeasured.map { ln ->
                         MeasuredLine(
@@ -1534,6 +2041,7 @@ class ReflowPaginator(
         val italic: Boolean,
         val monospace: Boolean = false,
         val centered: Boolean = false,
+        val alignEnd: Boolean = false,
         val firstLineIndentPx: Int = 0,
         val allowJustify: Boolean = false,
         val allowHyphenation: Boolean = false,
@@ -1543,10 +2051,18 @@ class ReflowPaginator(
         val depth: Int = 0,
         val isBulletItem: Boolean = false,
         val inCite: Boolean = false,
+        val overrideFontFamily: String? = null,
+        val overrideAlign: BlockTextAlignment = BlockTextAlignment.DEFAULT,
+        val overrideFontScale: Float? = null,
+        val overrideLineHeightMultiplier: Float? = null,
+        val overrideFirstLineIndentEm: Float? = null,
     )
 
     private fun describeTextualBlock(
         block: BlockNode,
+        config: PaginationConfig,
+        resolveSpPx: (Float) -> Float,
+        pubBook: PublisherBookStyle?,
         baseFontPx: Float,
         firstLineIndentPx: Int,
         bulletIndentPx: Int,
@@ -1560,45 +2076,102 @@ class ReflowPaginator(
     ): TextBlockSpec = when (block) {
         is BlockNode.SectionTitleBlock -> {
             val isBookCoverTitle = block.sectionId == "__book_title__"
+            val pub = if (pubBook != null) block.publisherStyle else null
+            val defaultScale = when {
+                isBookCoverTitle -> 1.18f
+                block.depth == 0 -> 1.08f
+                else -> 1.04f
+            }
+            val ovScale = pub?.fontScale?.coerceIn(0.70f, 1.80f)
+            val effAlign = pub?.textAlign ?: BlockTextAlignment.DEFAULT
+            val isCentered = when (effAlign) {
+                BlockTextAlignment.LEFT, BlockTextAlignment.RIGHT, BlockTextAlignment.JUSTIFY -> false
+                BlockTextAlignment.CENTER, BlockTextAlignment.DEFAULT -> true
+            }
+            val isAlignEnd = effAlign == BlockTextAlignment.RIGHT
+            val ovFont = if (pubBook != null) {
+                pub?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
+            } else {
+                null
+            }
+            val ovLineH = if (pubBook != null) {
+                (pub?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier)?.coerceIn(1.0f, 2.2f)
+            } else {
+                null
+            }
+            val defaultTopGap = when {
+                isBookCoverTitle -> (columnHeightPx * 0.04f).roundToInt()
+                !atTopOfPage -> (baseFontPx * 0.75f).roundToInt()
+                else -> (baseFontPx * 0.25f).roundToInt()
+            }
+            val effTopGap = pub?.topMarginEm?.let { (baseFontPx * it.coerceIn(0f, 4f)).roundToInt() } ?: defaultTopGap
+            val effBottomGap = pub?.bottomMarginEm?.let {
+                maxOf((baseFontPx * 0.25f).roundToInt(), (baseFontPx * it.coerceIn(0f, 4f)).roundToInt())
+            } ?: (baseFontPx * 0.65f).roundToInt()
+
             TextBlockSpec(
                 styledText = block.content,
                 kind = PageSliceKind.SECTION_TITLE,
-                fontSizeScale = when {
-                    isBookCoverTitle -> 1.18f
-                    block.depth == 0 -> 1.08f
-                    else -> 1.04f
-                },
+                fontSizeScale = ovScale ?: defaultScale,
                 bold = true,
                 italic = false,
-                centered = true,
+                centered = isCentered,
+                alignEnd = isAlignEnd,
                 firstLineIndentPx = 0,
                 allowJustify = false,
                 allowHyphenation = false,
-                topGapPx = when {
-                    isBookCoverTitle -> (columnHeightPx * 0.04f).roundToInt()
-                    !atTopOfPage -> (baseFontPx * 0.75f).roundToInt()
-                    else -> (baseFontPx * 0.25f).roundToInt()
-                },
-                bottomGapPx = (baseFontPx * 0.65f).roundToInt(),
+                topGapPx = effTopGap,
+                bottomGapPx = effBottomGap,
                 depth = block.depth,
+                overrideFontFamily = ovFont,
+                overrideAlign = effAlign,
+                overrideFontScale = ovScale,
+                overrideLineHeightMultiplier = ovLineH,
             )
         }
 
-        is BlockNode.SubtitleBlock -> TextBlockSpec(
-            styledText = block.content,
-            kind = PageSliceKind.SUBTITLE,
-            fontSizeScale = if (block.inCite) QuoteCalloutMetrics.SUBTITLE_FONT_SIZE_SCALE else 1.02f,
-            bold = true,
-            italic = block.inCite,
-            centered = !block.inCite,
-            firstLineIndentPx = 0,
-            allowJustify = false,
-            allowHyphenation = false,
-            extraHorizontalInsetPx = if (block.inCite) citeHorizontalInsetPx else 0,
-            topGapPx = if (block.inCite) (baseFontPx * 0.35f).roundToInt() else (baseFontPx * 0.55f).roundToInt(),
-            bottomGapPx = if (citeSubtitleFollowedByQuote) 0 else (baseFontPx * 0.45f).roundToInt(),
-            inCite = block.inCite,
-        )
+        is BlockNode.SubtitleBlock -> {
+            val pub = if (pubBook != null) block.publisherStyle else null
+            val defaultScale = if (block.inCite) QuoteCalloutMetrics.SUBTITLE_FONT_SIZE_SCALE else 1.02f
+            val ovScale = pub?.fontScale?.coerceIn(0.70f, 1.80f)
+            val effAlign = pub?.textAlign ?: BlockTextAlignment.DEFAULT
+            val isCentered = when (effAlign) {
+                BlockTextAlignment.LEFT, BlockTextAlignment.RIGHT, BlockTextAlignment.JUSTIFY -> false
+                BlockTextAlignment.CENTER -> true
+                BlockTextAlignment.DEFAULT -> !block.inCite
+            }
+            val isAlignEnd = effAlign == BlockTextAlignment.RIGHT
+            val ovFont = if (pubBook != null) {
+                pub?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
+            } else {
+                null
+            }
+            val ovLineH = if (pubBook != null) {
+                (pub?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier)?.coerceIn(1.0f, 2.2f)
+            } else {
+                null
+            }
+            TextBlockSpec(
+                styledText = block.content,
+                kind = PageSliceKind.SUBTITLE,
+                fontSizeScale = ovScale ?: defaultScale,
+                bold = true,
+                italic = block.inCite,
+                centered = isCentered,
+                alignEnd = isAlignEnd,
+                firstLineIndentPx = 0,
+                allowJustify = false,
+                allowHyphenation = false,
+                extraHorizontalInsetPx = if (block.inCite) citeHorizontalInsetPx else 0,
+                topGapPx = if (block.inCite) (baseFontPx * 0.35f).roundToInt() else (baseFontPx * 0.55f).roundToInt(),
+                bottomGapPx = if (citeSubtitleFollowedByQuote) 0 else (baseFontPx * 0.45f).roundToInt(),
+                inCite = block.inCite,
+                overrideFontFamily = ovFont,
+                overrideAlign = effAlign,
+                overrideFontScale = ovScale,
+                overrideLineHeightMultiplier = ovLineH,
+            )
+        }
 
         is BlockNode.ParagraphBlock -> {
             if (block.isCodeBlockLine) {
@@ -1618,23 +2191,58 @@ class ReflowPaginator(
                     bottomGapPx = codeGapPx,
                 )
             } else {
+                val pub = if (pubBook != null) block.publisherStyle else null
+                val effAlign = if (pubBook != null) {
+                    pub?.textAlign?.takeIf { it != BlockTextAlignment.DEFAULT } ?: pubBook.defaultTextAlign
+                } else {
+                    BlockTextAlignment.DEFAULT
+                }
+                val isCentered = effAlign == BlockTextAlignment.CENTER
+                val isAlignEnd = effAlign == BlockTextAlignment.RIGHT
+                val ovFont = if (pubBook != null) pub?.fontFamily ?: pubBook.defaultBodyFontFamily else null
+                val ovScale = pub?.fontScale?.coerceIn(0.70f, 1.80f)
+                val ovLineH = if (pubBook != null) {
+                    (pub?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier)?.coerceIn(1.0f, 2.2f)
+                } else {
+                    null
+                }
+                val ovIndentEm = if (pubBook != null && !isCentered && !isAlignEnd) {
+                    (pub?.firstLineIndentEm ?: pubBook.defaultFirstLineIndentEm)?.coerceIn(0f, 3.5f)
+                } else {
+                    null
+                }
+                val resolvedIndentPx = when {
+                    isCentered || isAlignEnd || !block.indentFirstLine -> 0
+                    ovIndentEm != null -> resolveSpPx(config.fontSizeSp * ovIndentEm).roundToInt()
+                    block.isBulletItem -> bulletIndentPx
+                    else -> firstLineIndentPx
+                }
+                val effTopGap = pub?.topMarginEm?.takeIf { it > 0.05f }?.let {
+                    (baseFontPx * it.coerceIn(0f, 4f)).roundToInt()
+                } ?: 0
+                val effBottomGap = pub?.bottomMarginEm?.let {
+                    maxOf(proseGapPx, (baseFontPx * it.coerceIn(0f, 4f)).roundToInt())
+                } ?: proseGapPx
+
                 TextBlockSpec(
                     styledText = block.content,
                     kind = PageSliceKind.PARAGRAPH,
-                    fontSizeScale = 1.0f,
+                    fontSizeScale = ovScale ?: 1.0f,
                     bold = false,
                     italic = false,
-                    centered = false,
-                    firstLineIndentPx = when {
-                        !block.indentFirstLine -> 0
-                        block.isBulletItem -> bulletIndentPx
-                        else -> firstLineIndentPx
-                    },
-                    allowJustify = true,
-                    allowHyphenation = true,
-                    topGapPx = 0,
-                    bottomGapPx = proseGapPx,
+                    centered = isCentered,
+                    alignEnd = isAlignEnd,
+                    firstLineIndentPx = resolvedIndentPx,
+                    allowJustify = !isCentered && !isAlignEnd && effAlign != BlockTextAlignment.LEFT,
+                    allowHyphenation = !isCentered && !isAlignEnd,
+                    topGapPx = effTopGap,
+                    bottomGapPx = effBottomGap,
                     isBulletItem = block.isBulletItem,
+                    overrideFontFamily = ovFont,
+                    overrideAlign = effAlign,
+                    overrideFontScale = ovScale,
+                    overrideLineHeightMultiplier = ovLineH,
+                    overrideFirstLineIndentEm = ovIndentEm,
                 )
             }
         }

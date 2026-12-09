@@ -40,6 +40,8 @@ class ReflowPaginatorPropertyTest {
             "02_win1251_cyrillic.fb2",
             "06_standard_opc.fb3",
             "07_relative_rels_ru.fb3",
+            "09_classic_epub2_ncx.epub",
+            "10_rich_epub3_typography_ru.epub",
         )
         val configs = listOf(
             PaginationConfig(viewportWidthPx = 1080, viewportHeightPx = 2340, fontSizeSp = 14, sideMarginDp = 12),
@@ -330,6 +332,8 @@ class ReflowPaginatorPropertyTest {
                 justifyLastLine: Boolean,
                 spans: List<InlineSpan>,
                 alignEnd: Boolean,
+                fontFamilyOverride: String?,
+                letterSpacingEm: Float,
             ): List<MeasuredLine> {
                 val lineH = (explicitLineHeightPx ?: (fontSizePx * lineSpacingMultiplier).toInt()).coerceAtLeast(12)
                 val charW = fontSizePx * 0.54f
@@ -385,6 +389,7 @@ class ReflowPaginatorPropertyTest {
                 italic: Boolean,
                 monospace: Boolean,
                 lang: String,
+                fontFamilyOverride: String?,
             ): Boolean = ProportionalLineMeasurer.wouldRollbackExceedComfortableSpace(
                 text, spans, leadingFixedSpaceIndices, lineStart, lineVisibleEnd, targetWidthPx, fontSizePx, bold, italic, monospace, lang,
             )
@@ -786,6 +791,8 @@ class ReflowPaginatorPropertyTest {
                 justifyLastLine: Boolean,
                 spans: List<InlineSpan>,
                 alignEnd: Boolean,
+                fontFamilyOverride: String?,
+                letterSpacingEm: Float,
             ): List<MeasuredLine> {
                 calls += MeasureCall(
                     text = text,
@@ -801,7 +808,7 @@ class ReflowPaginatorPropertyTest {
                     spans = spans,
                 )
                 return ProportionalLineMeasurer.measureTextLines(
-                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx, fontSizeSp, firstLineIndentSp, justifyLastLine, spans, alignEnd,
+                    text, widthPx, fontSizePx, lineSpacingMultiplier, bold, italic, monospace, centered, justified, hyphenation, firstLineIndentPx, lang, explicitLineHeightPx, fontSizeSp, firstLineIndentSp, justifyLastLine, spans, alignEnd, fontFamilyOverride, letterSpacingEm,
                 )
             }
         }

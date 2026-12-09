@@ -9,6 +9,7 @@ import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookParseError
 import dev.vibecoder.folio.core.domain.BookParseResult
+import dev.vibecoder.folio.core.domain.CalloutMetrics
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
 import dev.vibecoder.folio.core.domain.InlineSpan
@@ -340,6 +341,7 @@ class Fb2Parser(
                         }
                     }
                     "epigraph" -> parseEpigraph(parser)?.let { blocks += it }
+                    "cite" -> parseCiteIntoBlocks(parser, sectionDepth = 0, blocks = blocks, toc = toc, collectToc = true)
                     "image" -> parseImageTag(parser)?.let { blocks += it }
                     "section" -> parseSection(parser, sectionDepth = 0, blocks = blocks, toc = toc, collectToc = true)
                     "p" -> {
@@ -567,6 +569,17 @@ class Fb2Parser(
     ) {
         val startDepth = parser.depth
         val endTag = parser.localTag()
+        val citeId = if (endTag == "cite") parser.getAttributeValue(null, "id")?.trim().orEmpty() else ""
+
+        if (citeId.startsWith("callout_", ignoreCase = true)) {
+            parseFb2CalloutCite(parser, startDepth, endTag)?.let { blocks += it }
+            return
+        }
+        if (citeId.startsWith("formula_", ignoreCase = true)) {
+            parseFb2FormulaCite(parser, startDepth, endTag)?.let { blocks += it }
+            return
+        }
+
         val pendingParas = mutableListOf<StyledText>()
         var author: StyledText? = null
 
@@ -609,6 +622,70 @@ class Fb2Parser(
             }
         }
         flushQuoteParas()
+    }
+
+    private fun parseFb2CalloutCite(
+        parser: XmlPullParser,
+        startDepth: Int,
+        endTag: String,
+    ): BlockNode.CalloutBlock? {
+        var explicitSubtitle: StyledText? = null
+        val paragraphs = mutableListOf<StyledText>()
+        while (true) {
+            val ev = parser.next()
+            if (ev == XmlPullParser.END_DOCUMENT) throw IllegalStateException("Truncated <$endTag>")
+            if (ev == XmlPullParser.END_TAG && parser.depth == startDepth && parser.localTag() == endTag) break
+            if (ev == XmlPullParser.START_TAG) {
+                when (parser.localTag()) {
+                    "subtitle" -> {
+                        val sub = parseInlineStyledText(parser, "subtitle")
+                        if (sub.text.isNotBlank()) {
+                            if (explicitSubtitle == null && paragraphs.isEmpty()) {
+                                explicitSubtitle = sub
+                            } else {
+                                paragraphs += sub
+                            }
+                        }
+                    }
+                    "p", "text-author" -> {
+                        val p = parseInlineStyledText(parser, parser.localTag())
+                        if (p.text.isNotBlank()) paragraphs += p
+                    }
+                }
+            }
+        }
+        val (kicker, bodyParas) = if (explicitSubtitle != null) {
+            CalloutMetrics.uppercaseKicker(explicitSubtitle) to paragraphs.toList()
+        } else {
+            CalloutMetrics.splitFbParagraphsIntoKickerAndBody(paragraphs)
+        }
+        return if (kicker != null || bodyParas.isNotEmpty()) {
+            BlockNode.CalloutBlock(kicker = kicker, paragraphs = bodyParas)
+        } else {
+            null
+        }
+    }
+
+    private fun parseFb2FormulaCite(
+        parser: XmlPullParser,
+        startDepth: Int,
+        endTag: String,
+    ): BlockNode.FormulaBlock? {
+        val paragraphs = mutableListOf<StyledText>()
+        while (true) {
+            val ev = parser.next()
+            if (ev == XmlPullParser.END_DOCUMENT) throw IllegalStateException("Truncated <$endTag>")
+            if (ev == XmlPullParser.END_TAG && parser.depth == startDepth && parser.localTag() == endTag) break
+            if (ev == XmlPullParser.START_TAG) {
+                when (parser.localTag()) {
+                    "p", "subtitle", "text-author" -> {
+                        val p = parseInlineStyledText(parser, parser.localTag())
+                        if (p.text.isNotBlank()) paragraphs += p
+                    }
+                }
+            }
+        }
+        return if (paragraphs.isNotEmpty()) BlockNode.FormulaBlock(paragraphs = paragraphs) else null
     }
 
     private fun parseCite(parser: XmlPullParser): BlockNode.QuoteBlock? {

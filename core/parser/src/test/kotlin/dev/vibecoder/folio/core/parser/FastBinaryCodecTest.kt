@@ -36,8 +36,15 @@ class FastBinaryCodecTest {
     }
 
     @Test
-    fun `book document binary round-trip is lossless across rich FB2 and FB3 fixtures`() {
-        for (fixture in listOf("01_clean_utf8_rich.fb2", "02_win1251_cyrillic.fb2", "06_standard_opc.fb3", "07_relative_rels_ru.fb3")) {
+    fun `book document binary round-trip is lossless across rich FB2, FB3, and EPUB fixtures`() {
+        for (fixture in listOf(
+            "01_clean_utf8_rich.fb2",
+            "02_win1251_cyrillic.fb2",
+            "06_standard_opc.fb3",
+            "07_relative_rels_ru.fb3",
+            "09_classic_epub2_ncx.epub",
+            "10_rich_epub3_typography_ru.epub",
+        )) {
             val original = loadFixture(fixture)
             val file = File(tempFolder.root, "$fixture.dom.bin")
 
@@ -49,8 +56,8 @@ class FastBinaryCodecTest {
     }
 
     @Test
-    fun `paginated book binary round-trip is lossless`() {
-        val doc = loadFixture("07_relative_rels_ru.fb3")
+    fun `paginated book binary round-trip is lossless including EPUB publisher typography overrides`() {
+        val doc = loadFixture("10_rich_epub3_typography_ru.epub")
         val cfg = PaginationConfig(
             viewportWidthPx = 1080,
             viewportHeightPx = 2180,
@@ -63,6 +70,7 @@ class FastBinaryCodecTest {
             justified = true,
             hyphenation = true,
             twoColumns = false,
+            usePublisherTypography = true,
             lang = doc.metadata.lang,
         )
         val original = paginator.paginate(doc, cfg).let { book ->
@@ -99,8 +107,14 @@ class FastBinaryCodecTest {
 
     @Test
     fun `instant startup snapshot binary round-trip preserves all settings and neighbor pages`() {
-        val doc = loadFixture("07_relative_rels_ru.fb3")
-        val cfg = PaginationConfig(viewportWidthPx = 1080, viewportHeightPx = 2200, fontSizeSp = 20, lang = "ru")
+        val doc = loadFixture("10_rich_epub3_typography_ru.epub")
+        val cfg = PaginationConfig(
+            viewportWidthPx = 1080,
+            viewportHeightPx = 2200,
+            fontSizeSp = 20,
+            usePublisherTypography = false,
+            lang = "ru",
+        )
         val paginated = paginator.paginate(doc, cfg)
         val pageIdx = (paginated.pages.size / 2).coerceIn(0, paginated.pages.lastIndex)
 
@@ -119,6 +133,7 @@ class FastBinaryCodecTest {
                 justified = false,
                 hyphenation = true,
                 twoColumns = true,
+                usePublisherTypography = false,
                 verticalScroll = false,
                 orientation = ScreenOrientationMode.PORTRAIT,
                 pageTurnMode = PageTurnMode.TAP_ONLY,

@@ -38,13 +38,14 @@
                 <data android:scheme="folio" />
             </intent-filter>
 
-            <!-- External FictionBook MIME types -->
+            <!-- External EPUB & FictionBook MIME types -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/x-fb2" />
                 <data android:mimeType="application/fb2+zip" />
@@ -52,7 +53,7 @@
                 <data android:mimeType="application/x-fb3" />
             </intent-filter>
 
-            <!-- External file extension matchers (.fb2, .fb2.zip, .fbz, .fb3) -->
+            <!-- External file extension matchers (.epub, .fb2, .fb2.zip, .fbz, .fb3) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -61,6 +62,8 @@
                 <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="*/*" />
+                <data android:pathSuffix=".epub" />
+                <data android:pathSuffix=".epub.zip" />
                 <data android:pathSuffix=".fb2" />
                 <data android:pathSuffix=".fb2.zip" />
                 <data android:pathSuffix=".fbz" />

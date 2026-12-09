@@ -3,6 +3,8 @@ package dev.vibecoder.folio
 import androidx.compose.ui.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
+import dev.vibecoder.folio.core.domain.ReaderSettings
+import dev.vibecoder.folio.core.domain.ReaderThemePreset
 import dev.vibecoder.folio.ui.theme.FolioDarkTokens
 import dev.vibecoder.folio.ui.theme.FolioEinkTokens
 import dev.vibecoder.folio.ui.theme.FolioLightTokens
@@ -29,6 +31,35 @@ class AppTokenAndOfflineContractTest {
         assertThat(ReaderPalettes.Sepia.activeTocRowFill).isEqualTo(Color(0xFFE4DEC2))
         assertThat(ReaderPalettes.Dark.pageBackground).isEqualTo(Color(0xFF000000))
         assertThat(ReaderPalettes.Dark.bodyText).isEqualTo(Color(0xFFC4C4C6))
+
+        // O'Reilly callout & formula theme accent tokens
+        assertThat(ReaderPalettes.Light.calloutAccent).isEqualTo(Color(0xFF24577A))
+        assertThat(ReaderPalettes.Light.calloutBackground).isEqualTo(Color(0xFF24577A).copy(alpha = 0.065f))
+        assertThat(ReaderPalettes.Sepia.calloutAccent).isEqualTo(Color(0xFF8C3F23))
+        assertThat(ReaderPalettes.Sepia.calloutBackground).isEqualTo(Color(0xFF8C3F23).copy(alpha = 0.07f))
+        assertThat(ReaderPalettes.Dark.calloutAccent).isEqualTo(Color(0xFF6CB0E0))
+        assertThat(ReaderPalettes.Dark.calloutBackground).isEqualTo(Color(0xFF6CB0E0).copy(alpha = 0.085f))
+        assertThat(ReaderPalettes.Grey.calloutAccent).isEqualTo(Color(0xFF6CB0E0))
+
+        // Custom swatches select light-neutral, warm-sepia, or dark callout accent by background luminance/warmth
+        val customWhite = ReaderPalettes.resolve(
+            ReaderSettings(theme = ReaderThemePreset.CUSTOM, customBgIndex = 0),
+            isEink = false,
+            systemDark = false,
+        )
+        assertThat(customWhite.calloutAccent).isEqualTo(Color(0xFF24577A))
+        val customWarm = ReaderPalettes.resolve(
+            ReaderSettings(theme = ReaderThemePreset.CUSTOM, customBgIndex = 5),
+            isEink = false,
+            systemDark = false,
+        )
+        assertThat(customWarm.calloutAccent).isEqualTo(Color(0xFF8C3F23))
+        val customDark = ReaderPalettes.resolve(
+            ReaderSettings(theme = ReaderThemePreset.CUSTOM, customBgIndex = 9),
+            isEink = false,
+            systemDark = false,
+        )
+        assertThat(customDark.calloutAccent).isEqualTo(Color(0xFF6CB0E0))
 
         assertThat(FolioCustomSwatches.backgrounds).hasSize(10)
         assertThat(FolioCustomSwatches.fontColors).hasSize(10)

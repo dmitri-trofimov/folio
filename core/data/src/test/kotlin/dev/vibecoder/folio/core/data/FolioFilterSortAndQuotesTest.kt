@@ -59,15 +59,37 @@ class FolioFilterSortAndQuotesTest {
             lastReadAt = 300L,
         )
 
+        val b4 = LibraryBook(
+            id = "4",
+            sha256 = "h4",
+            format = BookFormat.EPUB,
+            title = "Third Volume EPUB",
+            authors = listOf("Elena Morozova"),
+            lang = "en",
+            seriesName = "Chronicles",
+            seriesNumber = 3,
+            genres = listOf("sf_cyberpunk"),
+            filePath = "/tmp/4.epub",
+            progressRatio = 0.15f,
+            lastReadAt = 250L,
+        )
+
         val seriesSorted = FolioRepository.filterAndSort(
-            listOf(b1, b2, b3),
+            listOf(b1, b2, b3, b4),
             FilterState(language = "en"),
             SortOption.SERIES_ORDER,
         )
-        assertThat(seriesSorted.map { it.id }).containsExactly("2", "1").inOrder()
+        assertThat(seriesSorted.map { it.id }).containsExactly("2", "1", "4").inOrder()
+
+        val epubOnly = FolioRepository.filterAndSort(
+            listOf(b1, b2, b3, b4),
+            FilterState(format = BookFormatFilter.EPUB),
+            SortOption.RECENTLY_READ,
+        )
+        assertThat(epubOnly.map { it.id }).containsExactly("4")
 
         val finishedOnly = FolioRepository.filterAndSort(
-            listOf(b1, b2, b3),
+            listOf(b1, b2, b3, b4),
             FilterState(format = BookFormatFilter.FB2, progress = ReadingProgressFilter.FINISHED),
             SortOption.RECENTLY_READ,
         )

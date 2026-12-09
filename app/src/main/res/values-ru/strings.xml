@@ -27,7 +27,7 @@
     <string name="shelf_archive">Архив</string>
     <string name="add_books_cta">Добавить книги</string>
     <string name="empty_library_title">Библиотека пока пуста</string>
-    <string name="empty_library_subtitle">Добавьте файлы .fb2, .fb2.zip, .fbz или .fb3 с устройства или выберите папку с книгами.</string>
+    <string name="empty_library_subtitle">Добавьте файлы .epub, .fb2, .fb2.zip, .fbz или .fb3 с устройства или выберите папку с книгами.</string>
     <string name="progress_percent_short">%1$d%%</string>
     <string name="progress_read_percent">Прочитано %1$d%%</string>
     <string name="status_finished">Прочитано</string>
@@ -149,7 +149,7 @@
     <string name="app_theme_dark">Тёмная</string>
     <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Импортировать свой шрифт (.ttf / .otf)</string>
-    <string name="profile_import_books_row">Импортировать файлы книг (.fb2, .fb2.zip, .fbz, .fb3)</string>
+    <string name="profile_import_books_row">Импортировать файлы книг (.epub, .fb2, .fb2.zip, .fbz, .fb3)</string>
     <string name="profile_library_actions_title">Цитаты и библиотека</string>
 
     <!-- Reader Canvas & Overlays -->
@@ -200,6 +200,7 @@
     <string name="settings_justified">Выравнивание по ширине</string>
     <string name="settings_hyphenation">Перенос слов</string>
     <string name="settings_two_columns">Текст в две колонки</string>
+    <string name="settings_publisher_typography">Издательская вёрстка (EPUB)</string>
     <string name="settings_section_controls">Управление чтением</string>
     <string name="settings_orientation">Ориентация</string>
     <string name="orientation_auto_short">Авто</string>
@@ -246,6 +247,7 @@
     <string name="action_dictionary">Перевод / Словарь</string>
     <string name="note_placeholder">Введите вашу заметку…</string>
     <string name="footnote_sheet_title">Сноска %1$s</string>
+    <string name="footnote_sheet_title_generic">Сноска</string>
     <string name="in_book_search_hint">Слово или фраза…</string>
     <string name="cd_decrease">Уменьшить</string>
     <string name="cd_increase">Увеличить</string>

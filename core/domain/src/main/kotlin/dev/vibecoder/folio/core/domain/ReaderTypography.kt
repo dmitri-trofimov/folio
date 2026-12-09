@@ -1,5 +1,6 @@
 package dev.vibecoder.folio.core.domain
 
+import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -68,6 +69,127 @@ object QuoteCalloutMetrics {
     fun innerPadVPx(density: Float): Int = (BOX_INNER_PAD_V_DP * density).roundToInt()
 
     fun contPadVPx(density: Float): Int = (BOX_CONT_PAD_V_DP * density).roundToInt()
+}
+
+/**
+ * Shared O'Reilly-style geometry and typography tokens for [BlockNode.CalloutBlock]
+ * (`PageSliceKind.CALLOUT_KICKER` and `PageSliceKind.CALLOUT_BODY`) so `ReflowPaginator`
+ * and `ReaderScreen` compute pixel-identical widths, font sizes, letter spacing, and paddings.
+ */
+object CalloutMetrics {
+    const val BAR_WIDTH_DP: Float = 3f
+    const val PAD_AFTER_BAR_START_DP: Float = 13f
+    const val CONTENT_START_FROM_CARD_LEFT_DP: Float = BAR_WIDTH_DP + PAD_AFTER_BAR_START_DP
+    const val CONTENT_END_DP: Float = 12f
+    const val CORNER_RADIUS_DP: Float = 5f
+    const val PAD_TOP_DP: Float = 8f
+    const val PAD_BOTTOM_DP: Float = 9f
+    const val PAD_CONT_TOP_DP: Float = 6f
+    const val KICKER_BOTTOM_GAP_DP: Float = 3f
+    const val OUTER_VERTICAL_AIR_DP: Float = 7f
+
+    const val KICKER_FONT_FAMILY: String = "System Sans"
+    const val KICKER_FONT_SCALE: Float = 0.75f
+    const val KICKER_MIN_SP: Float = 11f
+    const val KICKER_LETTER_SPACING_EM: Float = 0.07f
+    const val KICKER_LINE_HEIGHT_MULT: Float = 1.25f
+    const val KICKER_MAX_FB_CHARS: Int = 60
+
+    const val BODY_FONT_SCALE: Float = 0.94f
+
+    fun horizontalInsetPx(density: Float): Int =
+        (CONTENT_START_FROM_CARD_LEFT_DP * density).roundToInt() + (CONTENT_END_DP * density).roundToInt()
+
+    fun padTopPx(density: Float): Int = (PAD_TOP_DP * density).roundToInt()
+
+    fun padBottomPx(density: Float): Int = (PAD_BOTTOM_DP * density).roundToInt()
+
+    fun padContTopPx(density: Float): Int = (PAD_CONT_TOP_DP * density).roundToInt()
+
+    fun kickerBottomGapPx(density: Float): Int = (KICKER_BOTTOM_GAP_DP * density).roundToInt()
+
+    fun outerVerticalAirPx(density: Float): Int = (OUTER_VERTICAL_AIR_DP * density).roundToInt()
+
+    fun kickerFontSizeSp(baseFontSizeSp: Int): Float =
+        maxOf(baseFontSizeSp * KICKER_FONT_SCALE, KICKER_MIN_SP)
+
+    /**
+     * Uppercases [raw] while remapping all [InlineSpan] indices character-by-character so
+     * multi-char uppercase expansions (e.g. `ß -> SS`) never shift span boundaries.
+     */
+    fun uppercaseKicker(raw: StyledText): StyledText {
+        val src = raw.text.trim()
+        if (src.isEmpty()) return StyledText("")
+        val trimStart = raw.text.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        val trimEnd = trimStart + src.length
+        val trimmed = raw.slice(trimStart, trimEnd)
+        if (trimmed.spans.isEmpty()) {
+            return StyledText(trimmed.text.uppercase(Locale.ROOT))
+        }
+        val sb = StringBuilder(trimmed.text.length)
+        val indexMap = IntArray(trimmed.text.length + 1)
+        for (i in trimmed.text.indices) {
+            indexMap[i] = sb.length
+            sb.append(trimmed.text[i].toString().uppercase(Locale.ROOT))
+        }
+        indexMap[trimmed.text.length] = sb.length
+        val mappedSpans = trimmed.spans.mapNotNull { sp ->
+            val s = indexMap[sp.start.coerceIn(0, trimmed.text.length)]
+            val e = indexMap[sp.end.coerceIn(0, trimmed.text.length)]
+            if (e > s) sp.copy(start = s, end = e) else null
+        }
+        return StyledText(sb.toString(), mappedSpans)
+    }
+
+    /**
+     * Applies the FB2/FB3 `<cite id="callout_*">` / `<blockquote id="callout_*">` heuristic:
+     * when there are >= 2 paragraphs and the first paragraph is short (<= 60 chars) without
+     * a trailing period `.`, treats the first paragraph as the uppercase kicker and the rest as body.
+     */
+    fun splitFbParagraphsIntoKickerAndBody(paragraphs: List<StyledText>): Pair<StyledText?, List<StyledText>> {
+        val nonBlank = paragraphs.filter { it.text.isNotBlank() }
+        if (nonBlank.size >= 2) {
+            val firstTrimmed = nonBlank.first().text.trim()
+            if (firstTrimmed.length in 1..KICKER_MAX_FB_CHARS && !firstTrimmed.endsWith('.')) {
+                return uppercaseKicker(nonBlank.first()) to nonBlank.drop(1)
+            }
+        }
+        return null to nonBlank
+    }
+}
+
+/**
+ * Shared O'Reilly-style geometry and typography tokens for [BlockNode.FormulaBlock]
+ * (`PageSliceKind.FORMULA`) so `ReflowPaginator` and `ReaderScreen` compute pixel-identical
+ * widths, font scales, non-justified line heights, and paddings.
+ */
+object FormulaMetrics {
+    const val OUTER_START_DP: Float = 8f
+    const val BAR_WIDTH_DP: Float = 2.5f
+    const val PAD_AFTER_BAR_START_DP: Float = 12f
+    const val CONTENT_START_FROM_COLUMN_LEFT_DP: Float = OUTER_START_DP + BAR_WIDTH_DP + PAD_AFTER_BAR_START_DP
+    const val CONTENT_END_DP: Float = 0f
+    const val PAD_TOP_DP: Float = 2f
+    const val PAD_BOTTOM_DP: Float = 2f
+    const val OUTER_VERTICAL_AIR_DP: Float = 9f
+
+    const val FONT_SIZE_SCALE: Float = 1.04f
+    const val MIN_LINE_HEIGHT_MULT: Float = 1.35f
+    const val KEEP_TOGETHER_MAX_HEIGHT_RATIO: Float = 0.35f
+
+    fun outerStartPx(density: Float): Int = (OUTER_START_DP * density).roundToInt()
+
+    fun horizontalInsetPx(density: Float): Int =
+        (CONTENT_START_FROM_COLUMN_LEFT_DP * density).roundToInt() + (CONTENT_END_DP * density).roundToInt()
+
+    fun padTopPx(density: Float): Int = (PAD_TOP_DP * density).roundToInt()
+
+    fun padBottomPx(density: Float): Int = (PAD_BOTTOM_DP * density).roundToInt()
+
+    fun outerVerticalAirPx(density: Float): Int = (OUTER_VERTICAL_AIR_DP * density).roundToInt()
+
+    fun effectiveLineSpacing(baseMultiplier: Float): Float =
+        maxOf(baseMultiplier, MIN_LINE_HEIGHT_MULT)
 }
 
 /**

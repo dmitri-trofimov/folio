@@ -772,6 +772,8 @@ class BookImportManager(
                 lower.endsWith(".fb2.zip") ||
                 lower.endsWith(".fbz") ||
                 lower.endsWith(".fb3") ||
+                lower.endsWith(".epub") ||
+                lower.endsWith(".epub.zip") ||
                 lower.endsWith(".zip")
         }
     }

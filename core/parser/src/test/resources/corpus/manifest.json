@@ -71,7 +71,7 @@
     },
     {
       "filename": "04_multidot.author.title.fb2.zip",
-      "sha256": "df992313995c5fe6768bd13b25777b4cef3d825add695f101224880d1df2cda5",
+      "sha256": "01266ed6c5964d82e3b5b4d4360982a8fec199b63f9e79abbf091a5e8fbd0c28",
       "sizeBytes": 3085,
       "valid": true,
       "format": "FB2",
@@ -91,7 +91,7 @@
     },
     {
       "filename": "05_coverless_archive.fbz",
-      "sha256": "2d1afad62d9e95381e8a31799aef5032c4b10a418e34d90e7ca8e77890a4d08e",
+      "sha256": "67c5efebc860d9530461bd312120c769903c23e6120eb95a23105bd89566746a",
       "sizeBytes": 485,
       "valid": true,
       "format": "FB2",
@@ -111,7 +111,7 @@
     },
     {
       "filename": "06_standard_opc.fb3",
-      "sha256": "1993e8a032edbc29ac67ba5bbb1c8930ab9cccd3dbdec523aba16e6a9d7c46db",
+      "sha256": "f85c644d7ae52516ad8fa6b2c9c66a940a6153723eb95fec9477a94945db5133",
       "sizeBytes": 4758,
       "valid": true,
       "format": "FB3",
@@ -133,7 +133,7 @@
     },
     {
       "filename": "07_relative_rels_ru.fb3",
-      "sha256": "893781c9efc4bb396ecbcdbd4c1e2448e2e8fbdae9d8da04d8de4fed92bd538e",
+      "sha256": "dc429de3ce7a9bf721123f953f8e22545b3c68442888f6735ce1d98283064634",
       "sizeBytes": 3837,
       "valid": true,
       "format": "FB3",
@@ -158,6 +158,58 @@
       "valid": false,
       "format": "FB2",
       "expectedError": "CorruptOrIncompleteBook"
+    },
+    {
+      "filename": "09_classic_epub2_ncx.epub",
+      "sha256": "85bc938c758461ed15b690d1ecc38677347f2daa21be8edbf0993bb4ade65c35",
+      "sizeBytes": 6135,
+      "valid": true,
+      "format": "EPUB",
+      "title": "Clockwork Margins & Ink",
+      "authors": [
+        "Marcus Vance"
+      ],
+      "seriesName": "The Folio Chronicles",
+      "seriesNumber": 3,
+      "lang": "en",
+      "hasCover": true,
+      "tocCount": 3,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "Dedicated to offline readers everywhere.",
+        "calibrated brass matrices",
+        "Cross-chapter internal links land directly on this chapter anchor"
+      ]
+    },
+    {
+      "filename": "10_rich_epub3_typography_ru.epub",
+      "sha256": "b615c23b1ccd4556d2b925955ecfc9f0892b3a5eac2e9ec7309b7863d5bd5ed3",
+      "sizeBytes": 187564,
+      "valid": true,
+      "format": "EPUB",
+      "title": "Искусство издательской полосы",
+      "authors": [
+        "Ирина Павловна Белова"
+      ],
+      "seriesName": "Библиотека Фолио",
+      "seriesNumber": 3,
+      "lang": "ru",
+      "hasCover": true,
+      "tocCount": 2,
+      "footnoteCount": 1,
+      "canarySubstrings": [
+        "Шрифт — это голос книги, звучащий в тишине.",
+        "рентгеноэлектрокардиографический перенос",
+        "Таллинн, 2026"
+      ]
+    },
+    {
+      "filename": "11_drm_encrypted.epub",
+      "sha256": "8a4ec29195805d90701188632eeeb5e6081db1ae4f8c2ed0efd22b5247ff25d7",
+      "sizeBytes": 1304,
+      "valid": false,
+      "format": "EPUB",
+      "expectedError": "DrmProtectedBook"
     }
   ]
 }

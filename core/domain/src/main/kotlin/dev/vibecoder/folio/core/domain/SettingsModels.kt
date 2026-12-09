@@ -73,6 +73,7 @@ data class ReaderSettings(
     val justified: Boolean = true,
     val hyphenation: Boolean = true,
     val twoColumns: Boolean = false,
+    val usePublisherTypography: Boolean = true,
     val verticalScroll: Boolean = false,
     val orientation: ScreenOrientationMode = ScreenOrientationMode.AUTO,
     val pageTurnMode: PageTurnMode = PageTurnMode.TAP_AND_SWIPE,
