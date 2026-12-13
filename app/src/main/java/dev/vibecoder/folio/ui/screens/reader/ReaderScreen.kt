@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -57,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,6 +113,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.vibecoder.folio.R
 import dev.vibecoder.folio.core.domain.AuthorInfo
 import dev.vibecoder.folio.core.domain.BlockNode
@@ -233,6 +238,8 @@ fun ReaderScreen(
     }
     var showChrome by remember { mutableStateOf(false) }
     var showQuickSettings by remember { mutableStateOf(false) }
+    var chromeResetGeneration by remember { mutableIntStateOf(0) }
+    var immersiveReapplyTrigger by remember { mutableIntStateOf(0) }
     var showFullSettings by remember { mutableStateOf(false) }
     var openListsTab by remember(initialListsTab) { mutableStateOf(initialListsTab) }
     var showInBookSearch by remember { mutableStateOf(false) }
@@ -274,20 +281,65 @@ fun ReaderScreen(
         }
     }
 
-    // Apply orientation, status bar, and immersive navigation bar while Reader is active
-    LaunchedEffect(
-        settings.orientation,
-        settings.showStatusBar,
-        effectiveDarkBars,
-        showFullSettings,
-        anyOverlayVisible,
-    ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val current = ReaderChromeLifecycleState(
+                showChrome = showChrome,
+                showQuickSettings = showQuickSettings,
+                chromeResetGeneration = chromeResetGeneration,
+                immersiveReapplyTrigger = immersiveReapplyTrigger,
+            )
+            val updated = applyReaderLifecycleEvent(current, event)
+            if (updated != current) {
+                showChrome = updated.showChrome
+                showQuickSettings = updated.showQuickSettings
+                chromeResetGeneration = updated.chromeResetGeneration
+                immersiveReapplyTrigger = updated.immersiveReapplyTrigger
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(view) {
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) {
+                immersiveReapplyTrigger++
+            }
+        }
+        view.viewTreeObserver.addOnWindowFocusChangeListener(listener)
+        onDispose {
+            if (view.viewTreeObserver.isAlive) {
+                view.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
+            }
+        }
+    }
+
+    // Apply orientation independently so resuming or refocusing never re-requests orientation
+    LaunchedEffect(settings.orientation) {
         val activity = context as? Activity ?: return@LaunchedEffect
-        activity.requestedOrientation = when (settings.orientation) {
+        val targetOrientation = when (settings.orientation) {
             ScreenOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             ScreenOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             ScreenOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
+        if (activity.requestedOrientation != targetOrientation) {
+            activity.requestedOrientation = targetOrientation
+        }
+    }
+
+    // Apply status bar and immersive navigation bar while Reader is active, re-asserting on resume/focus
+    LaunchedEffect(
+        settings.showStatusBar,
+        effectiveDarkBars,
+        showFullSettings,
+        anyOverlayVisible,
+        immersiveReapplyTrigger,
+    ) {
+        val activity = context as? Activity ?: return@LaunchedEffect
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             @Suppress("DEPRECATION")
@@ -1820,107 +1872,109 @@ fun ReaderScreen(
                 }
             }
 
-            // Top Overlay Toolbar
-            AnimatedVisibility(
-                visible = showChrome || showQuickSettings,
-                enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut(),
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                val toolbarPageIndex = resolveCurrentPageIndex()
-                val toolbarPage = activePaginated.pages[toolbarPageIndex]
-                val toolbarProgress = if (totalPages <= 1) 1f else (toolbarPageIndex + 1).toFloat() / totalPages.toFloat()
-                val bookmarkOnToolbarPage = remember(bookmarks, toolbarPageIndex, activePaginated) {
-                    bookmarks.firstOrNull { activePaginated.pageForLocator(it.locator) == toolbarPageIndex }
+            key(chromeResetGeneration) {
+                // Top Overlay Toolbar
+                AnimatedVisibility(
+                    visible = showChrome || showQuickSettings,
+                    enter = slideInVertically { -it } + fadeIn(),
+                    exit = slideOutVertically { -it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    val toolbarPageIndex = resolveCurrentPageIndex()
+                    val toolbarPage = activePaginated.pages[toolbarPageIndex]
+                    val toolbarProgress = if (totalPages <= 1) 1f else (toolbarPageIndex + 1).toFloat() / totalPages.toFloat()
+                    val bookmarkOnToolbarPage = remember(bookmarks, toolbarPageIndex, activePaginated) {
+                        bookmarks.firstOrNull { activePaginated.pageForLocator(it.locator) == toolbarPageIndex }
+                    }
+                    val defaultBmTitle = stringResource(R.string.bookmark_default_title, toolbarPageIndex + 1)
+                    ReaderTopToolbar(
+                        palette = palette,
+                        isQuickSettingsOpen = showQuickSettings,
+                        hasBookmarkOnPage = bookmarkOnToolbarPage != null,
+                        onBack = onBack,
+                        onOpenSearch = {
+                            showChrome = false
+                            showQuickSettings = false
+                            showInBookSearch = true
+                        },
+                        onToggleQuickSettings = {
+                            showQuickSettings = !showQuickSettings
+                        },
+                        onOpenLists = {
+                            showChrome = false
+                            showQuickSettings = false
+                            openListsTab = ReaderListsTab.TOC
+                        },
+                        onToggleBookmark = {
+                            val snippet = toolbarPage.slices.firstOrNull { it.text.isNotBlank() }
+                                ?.text?.take(120).orEmpty()
+                            onToggleBookmark(
+                                bookmarkOnToolbarPage?.id,
+                                defaultBmTitle,
+                                toolbarPage.chapterTitle,
+                                snippet,
+                                toolbarPage.startLocator,
+                                toolbarProgress,
+                            )
+                        },
+                    )
                 }
-                val defaultBmTitle = stringResource(R.string.bookmark_default_title, toolbarPageIndex + 1)
-                ReaderTopToolbar(
-                    palette = palette,
-                    isQuickSettingsOpen = showQuickSettings,
-                    hasBookmarkOnPage = bookmarkOnToolbarPage != null,
-                    onBack = onBack,
-                    onOpenSearch = {
-                        showChrome = false
-                        showQuickSettings = false
-                        showInBookSearch = true
-                    },
-                    onToggleQuickSettings = {
-                        showQuickSettings = !showQuickSettings
-                    },
-                    onOpenLists = {
-                        showChrome = false
-                        showQuickSettings = false
-                        openListsTab = ReaderListsTab.TOC
-                    },
-                    onToggleBookmark = {
-                        val snippet = toolbarPage.slices.firstOrNull { it.text.isNotBlank() }
-                            ?.text?.take(120).orEmpty()
-                        onToggleBookmark(
-                            bookmarkOnToolbarPage?.id,
-                            defaultBmTitle,
-                            toolbarPage.chapterTitle,
-                            snippet,
-                            toolbarPage.startLocator,
-                            toolbarProgress,
-                        )
-                    },
-                )
-            }
 
-            // Bottom Scrubber Sheet (visible when Chrome is open and Quick Settings is closed)
-            AnimatedVisibility(
-                visible = showChrome && !showQuickSettings,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                val scrubberPageIndex = resolveCurrentPageIndex()
-                val scrubberPage = activePaginated.pages[scrubberPageIndex]
-                ReaderBottomScrubber(
-                    palette = palette,
-                    bookTitle = document.metadata.title,
-                    chapterTitle = scrubberPage.chapterTitle ?: document.metadata.title,
-                    currentPageOneBased = scrubberPageIndex + 1,
-                    totalPages = totalPages,
-                    pagesLeftInChapter = scrubberPage.pagesLeftInChapter,
-                    returnToPageOneBased = scrubOriginPageOneBased,
-                    onScrubToPage = { targetOneBased ->
-                        if (scrubOriginPageOneBased == null) {
-                            scrubOriginPageOneBased = scrubberPageIndex + 1
-                        }
-                        val idx = (targetOneBased - 1).coerceIn(0, totalPages - 1)
-                        val loc = activePaginated.pages[idx].startLocator
-                        jumpToLocator(loc)
-                    },
-                    onReturnToOriginPage = {
-                        val origin = scrubOriginPageOneBased ?: return@ReaderBottomScrubber
-                        scrubOriginPageOneBased = null
-                        val idx = (origin - 1).coerceIn(0, totalPages - 1)
-                        jumpToLocator(activePaginated.pages[idx].startLocator)
-                    },
-                )
-            }
+                // Bottom Scrubber Sheet (visible when Chrome is open and Quick Settings is closed)
+                AnimatedVisibility(
+                    visible = showChrome && !showQuickSettings,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    val scrubberPageIndex = resolveCurrentPageIndex()
+                    val scrubberPage = activePaginated.pages[scrubberPageIndex]
+                    ReaderBottomScrubber(
+                        palette = palette,
+                        bookTitle = document.metadata.title,
+                        chapterTitle = scrubberPage.chapterTitle ?: document.metadata.title,
+                        currentPageOneBased = scrubberPageIndex + 1,
+                        totalPages = totalPages,
+                        pagesLeftInChapter = scrubberPage.pagesLeftInChapter,
+                        returnToPageOneBased = scrubOriginPageOneBased,
+                        onScrubToPage = { targetOneBased ->
+                            if (scrubOriginPageOneBased == null) {
+                                scrubOriginPageOneBased = scrubberPageIndex + 1
+                            }
+                            val idx = (targetOneBased - 1).coerceIn(0, totalPages - 1)
+                            val loc = activePaginated.pages[idx].startLocator
+                            jumpToLocator(loc)
+                        },
+                        onReturnToOriginPage = {
+                            val origin = scrubOriginPageOneBased ?: return@ReaderBottomScrubber
+                            scrubOriginPageOneBased = null
+                            val idx = (origin - 1).coerceIn(0, totalPages - 1)
+                            jumpToLocator(activePaginated.pages[idx].startLocator)
+                        },
+                    )
+                }
 
-            // Compact Quick Settings Panel (matches ref_06_reader_settings.png)
-            AnimatedVisibility(
-                visible = showQuickSettings,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                ReaderQuickSettingsPanel(
-                    palette = palette,
-                    settings = settings,
-                    availableFonts = availableFonts,
-                    showPublisherTypographyToggle = effectiveFormat == BookFormat.EPUB,
-                    resolveFontFamily = fontRegistry?.let { reg -> reg::resolveComposeFontFamily },
-                    onUpdateSettings = onUpdateSettings,
-                    onOpenFullSettings = {
-                        showQuickSettings = false
-                        showChrome = false
-                        showFullSettings = true
-                    },
-                )
+                // Compact Quick Settings Panel (matches ref_06_reader_settings.png)
+                AnimatedVisibility(
+                    visible = showQuickSettings,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    ReaderQuickSettingsPanel(
+                        palette = palette,
+                        settings = settings,
+                        availableFonts = availableFonts,
+                        showPublisherTypographyToggle = effectiveFormat == BookFormat.EPUB,
+                        resolveFontFamily = fontRegistry?.let { reg -> reg::resolveComposeFontFamily },
+                        onUpdateSettings = onUpdateSettings,
+                        onOpenFullSettings = {
+                            showQuickSettings = false
+                            showChrome = false
+                            showFullSettings = true
+                        },
+                    )
+                }
             }
 
             // Full Reader Settings Screen
@@ -3979,6 +4033,36 @@ internal fun resolveActiveFootnote(
     document: BookDocument?,
     footnoteId: String?,
 ): FootnoteBody? = footnoteId?.let { document?.footnotes?.get(it) }
+
+internal data class ReaderChromeLifecycleState(
+    val showChrome: Boolean,
+    val showQuickSettings: Boolean,
+    val chromeResetGeneration: Int = 0,
+    val immersiveReapplyTrigger: Int = 0,
+)
+
+internal fun applyReaderLifecycleEvent(
+    state: ReaderChromeLifecycleState,
+    event: Lifecycle.Event,
+): ReaderChromeLifecycleState = when (event) {
+    Lifecycle.Event.ON_STOP -> {
+        if (state.showChrome || state.showQuickSettings) {
+            state.copy(
+                showChrome = false,
+                showQuickSettings = false,
+                chromeResetGeneration = state.chromeResetGeneration + 1,
+            )
+        } else {
+            state
+        }
+    }
+
+    Lifecycle.Event.ON_RESUME -> {
+        state.copy(immersiveReapplyTrigger = state.immersiveReapplyTrigger + 1)
+    }
+
+    else -> state
+}
 
 @Preview(name = "Reader Sepia RU", showBackground = true, widthDp = 390, heightDp = 844, locale = "ru")
 @Preview(name = "Reader Dark EN", showBackground = true, widthDp = 390, heightDp = 844, locale = "en")
