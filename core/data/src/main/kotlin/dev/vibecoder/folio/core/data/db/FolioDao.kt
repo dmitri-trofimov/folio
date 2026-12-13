@@ -20,6 +20,9 @@ interface FolioDao {
     @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
     fun observeBookById(bookId: String): Flow<BookWithRelations?>
 
+    @Query("SELECT content_revision FROM books WHERE id = :bookId LIMIT 1")
+    fun observeBookContentRevision(bookId: String): Flow<Int?>
+
     @Transaction
     @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
     suspend fun getBookById(bookId: String): BookWithRelations?

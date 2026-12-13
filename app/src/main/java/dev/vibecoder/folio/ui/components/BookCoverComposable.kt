@@ -67,14 +67,32 @@ object OfflineBitmapCache {
         }
     }
 
+    private const val MAX_DECODED_DIMENSION_PX = 2048
+
+    fun getCached(path: String?): ImageBitmap? {
+        if (path.isNullOrBlank()) return null
+        return cache.get(path)
+    }
+
     suspend fun load(path: String?): ImageBitmap? {
         if (path.isNullOrBlank()) return null
         cache.get(path)?.let { return it }
         return withContext(Dispatchers.IO) {
+            cache.get(path)?.let { return@withContext it }
             val file = File(path)
             if (!file.exists()) return@withContext null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sampleSize = 1
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                var maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxDim / (sampleSize * 2) >= MAX_DECODED_DIMENSION_PX) {
+                    sampleSize *= 2
+                }
+            }
             val opts = BitmapFactory.Options().apply {
                 inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                inSampleSize = sampleSize
             }
             val bmp = BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
             if (bmp != null) {
@@ -88,9 +106,13 @@ object OfflineBitmapCache {
 @Composable
 fun rememberOfflineBitmap(path: String?): ImageBitmap? {
     val generation by OfflineBitmapCache.generation.collectAsState()
-    var bitmap by remember(path, generation) { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(path, generation) {
+        mutableStateOf(OfflineBitmapCache.getCached(path))
+    }
     LaunchedEffect(path, generation) {
-        bitmap = OfflineBitmapCache.load(path)
+        if (bitmap == null && !path.isNullOrBlank()) {
+            bitmap = OfflineBitmapCache.load(path)
+        }
     }
     return bitmap
 }

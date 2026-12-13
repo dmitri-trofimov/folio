@@ -9,6 +9,7 @@ import dev.vibecoder.folio.core.domain.ReaderSettings
 import dev.vibecoder.folio.core.parser.FastBinaryCodec
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ class ReaderStartupCacheStore(context: Context) {
     private val inFlightPaginationLoads = HashMap<String, Deferred<PaginatedBook?>>()
 
     private val snapshotLock = Any()
+    private val snapshotWriteScheduled = AtomicBoolean(false)
 
     @Volatile
     var latestSnapshot: InstantStartupSnapshot? = null
@@ -295,10 +297,15 @@ class ReaderStartupCacheStore(context: Context) {
     }
 
     private fun persistSnapshotAsync(snapshot: InstantStartupSnapshot) {
+        if (!snapshotWriteScheduled.compareAndSet(false, true)) return
         ioScope.launch(snapshotWriteDispatcher) {
-            val fresh = synchronized(snapshotLock) { latestSnapshot ?: snapshot }
-            runCatching {
-                FastBinaryCodec.writeInstantSnapshot(snapshotFile, fresh)
+            while (true) {
+                snapshotWriteScheduled.set(false)
+                val fresh = synchronized(snapshotLock) { latestSnapshot ?: snapshot }
+                runCatching {
+                    FastBinaryCodec.writeInstantSnapshot(snapshotFile, fresh)
+                }
+                if (!snapshotWriteScheduled.get()) break
             }
         }
     }

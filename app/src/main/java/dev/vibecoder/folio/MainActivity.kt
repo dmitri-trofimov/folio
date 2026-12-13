@@ -511,13 +511,16 @@ private fun FolioLibraryShell(
                 }
 
                 is FolioScreen.BookCard -> {
-                    val observedBook by vm.observeBook(currentScreen.bookId).collectAsStateWithLifecycle(
+                    val bookFlow = remember(vm, currentScreen.bookId) { vm.observeBook(currentScreen.bookId) }
+                    val observedBook by bookFlow.collectAsStateWithLifecycle(
                         initialValue = allBooks.firstOrNull { it.id == currentScreen.bookId },
                     )
                     val book = observedBook
                     if (book != null) {
-                        val bookQuotes by vm.observeQuotes(book.id, book.title, book.displayAuthors)
-                            .collectAsStateWithLifecycle(initialValue = emptyList())
+                        val bookQuotesFlow = remember(vm, book.id, book.title, book.displayAuthors) {
+                            vm.observeQuotes(book.id, book.title, book.displayAuthors)
+                        }
+                        val bookQuotes by bookQuotesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
                         BookCardScreen(
                             book = book,
@@ -574,10 +577,6 @@ private fun ActiveReaderHost(
     val lifecycleOwner = LocalLifecycleOwner.current
     val prefs by vm.preferencesState.collectAsStateWithLifecycle()
     val colors = FolioTheme.colors
-    val book by vm.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
-    val bookmarks by vm.observeBookmarks(bookId).collectAsStateWithLifecycle(initialValue = emptyList())
-    val quotes by vm.observeQuotes(bookId, book?.title.orEmpty(), book?.displayAuthors.orEmpty())
-        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val instantPageData = remember(bookId) { vm.getInstantPageData(bookId) }
     var loadedDoc by remember(bookId) { mutableStateOf<BookDocument?>(vm.getBookDocumentInMemory(bookId)) }
@@ -585,6 +584,17 @@ private fun ActiveReaderHost(
     var lastObservedRevision by remember(bookId) { mutableStateOf<Int?>(null) }
     var initialLocator by remember(bookId) { mutableStateOf(instantPageData?.anchorLocator ?: BookLocator()) }
     var isReady by remember(bookId) { mutableStateOf(loadedDoc != null || instantPageData != null) }
+
+    val contentRevisionFlow = remember(vm, bookId) { vm.observeBookContentRevision(bookId) }
+    val observedContentRevision by contentRevisionFlow.collectAsStateWithLifecycle(initialValue = null)
+    val bookmarksFlow = remember(vm, bookId) { vm.observeBookmarks(bookId) }
+    val bookmarks by bookmarksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val quoteBookTitle = loadedDoc?.metadata?.title ?: instantPageData?.bookTitle.orEmpty()
+    val quoteBookAuthor = loadedDoc?.metadata?.displayAuthors.orEmpty()
+    val quotesFlow = remember(vm, bookId, quoteBookTitle, quoteBookAuthor) {
+        vm.observeQuotes(bookId, quoteBookTitle, quoteBookAuthor)
+    }
+    val quotes by quotesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     LaunchedEffect(bookId) {
         coroutineScope {
@@ -600,8 +610,8 @@ private fun ActiveReaderHost(
     }
 
     // Live hot-reload when content_revision bumps (from source file update or ADB cache reset/reload)
-    LaunchedEffect(bookId, book?.contentRevision) {
-        val rev = book?.contentRevision ?: return@LaunchedEffect
+    LaunchedEffect(bookId, observedContentRevision) {
+        val rev = observedContentRevision ?: return@LaunchedEffect
         val prev = lastObservedRevision
         lastObservedRevision = rev
         if (prev == null) {

@@ -130,6 +130,145 @@ object FolioTextLayoutEngine {
 
     private const val SCRIPT_RELATIVE_SIZE = 0.68f
     private const val FOOTNOTE_RELATIVE_SIZE = 0.72f
+    private const val RENDERED_LAYOUT_CACHE_CAPACITY = 192
+
+    private data class RenderedLayoutKey(
+        val rawText: String,
+        val spans: List<InlineSpan>,
+        val highlights: List<HighlightRange>,
+        val widthPx: Int,
+        val fontFamily: String,
+        val fontSizeBits: Int,
+        val lineHeightPx: Int,
+        val flags: Int,
+        val firstLineIndentPx: Int,
+        val lang: String,
+        val textColorArgb: Int,
+        val linkColorArgb: Int,
+        val letterSpacingBits: Int,
+        val codePalette: CodeSyntaxPaletteArgb?,
+        val resolverIdentity: Int,
+    )
+
+    private val renderedLayoutLock = Any()
+    private val renderedLayoutCache = object : LinkedHashMap<RenderedLayoutKey, FolioRenderedTextLayout>(
+        RENDERED_LAYOUT_CACHE_CAPACITY + 16,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<RenderedLayoutKey, FolioRenderedTextLayout>?,
+        ): Boolean = size > RENDERED_LAYOUT_CACHE_CAPACITY
+    }
+
+    fun clearRenderedLayoutCache() {
+        synchronized(renderedLayoutLock) {
+            renderedLayoutCache.clear()
+        }
+    }
+
+    /**
+     * Thread-safe LRU-cached wrapper around [buildRenderedLayout] shared between UI `MeasurePolicy`
+     * and background adjacent-page pre-warming (`Dispatchers.Default`).
+     */
+    fun getOrBuildRenderedLayout(
+        rawText: String,
+        spans: List<InlineSpan>,
+        widthPx: Int,
+        fontFamily: String,
+        fontSizePx: Float,
+        lineHeightPx: Int,
+        bold: Boolean,
+        italic: Boolean,
+        monospace: Boolean,
+        centered: Boolean,
+        justified: Boolean,
+        hyphenation: Boolean,
+        firstLineIndentPx: Int,
+        startsParagraph: Boolean,
+        justifyLastLine: Boolean,
+        endsWithAutoHyphen: Boolean = false,
+        lang: String,
+        textColorArgb: Int,
+        linkColorArgb: Int,
+        highlights: List<HighlightRange> = emptyList(),
+        typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
+        alignEnd: Boolean = false,
+        letterSpacingEm: Float = 0f,
+        codePalette: CodeSyntaxPaletteArgb? = null,
+    ): FolioRenderedTextLayout {
+        val safeWidth = widthPx.coerceAtLeast(64)
+        val safeLineH = lineHeightPx.coerceAtLeast(12)
+        if (rawText.isEmpty()) {
+            return FolioRenderedTextLayout(
+                widthPx = safeWidth,
+                heightPx = 0,
+                lineHeightPx = safeLineH,
+                lines = emptyList(),
+                displayText = "",
+            )
+        }
+        val flags = (if (bold) 1 else 0) or
+            (if (italic) 2 else 0) or
+            (if (monospace) 4 else 0) or
+            (if (centered) 8 else 0) or
+            (if (alignEnd) 16 else 0) or
+            (if (justified) 32 else 0) or
+            (if (hyphenation) 64 else 0) or
+            (if (startsParagraph) 128 else 0) or
+            (if (justifyLastLine) 256 else 0) or
+            (if (endsWithAutoHyphen) 512 else 0)
+        val key = RenderedLayoutKey(
+            rawText = rawText,
+            spans = spans,
+            highlights = highlights,
+            widthPx = safeWidth,
+            fontFamily = fontFamily,
+            fontSizeBits = fontSizePx.toBits(),
+            lineHeightPx = safeLineH,
+            flags = flags,
+            firstLineIndentPx = firstLineIndentPx,
+            lang = lang,
+            textColorArgb = textColorArgb,
+            linkColorArgb = linkColorArgb,
+            letterSpacingBits = letterSpacingEm.toBits(),
+            codePalette = codePalette,
+            resolverIdentity = System.identityHashCode(typefaceResolver),
+        )
+        synchronized(renderedLayoutLock) {
+            renderedLayoutCache[key]?.let { return it }
+        }
+        val built = buildRenderedLayout(
+            rawText = rawText,
+            spans = spans,
+            widthPx = safeWidth,
+            fontFamily = fontFamily,
+            fontSizePx = fontSizePx,
+            lineHeightPx = safeLineH,
+            bold = bold,
+            italic = italic,
+            monospace = monospace,
+            centered = centered,
+            justified = justified,
+            hyphenation = hyphenation,
+            firstLineIndentPx = firstLineIndentPx,
+            startsParagraph = startsParagraph,
+            justifyLastLine = justifyLastLine,
+            endsWithAutoHyphen = endsWithAutoHyphen,
+            lang = lang,
+            textColorArgb = textColorArgb,
+            linkColorArgb = linkColorArgb,
+            highlights = highlights,
+            typefaceResolver = typefaceResolver,
+            alignEnd = alignEnd,
+            letterSpacingEm = letterSpacingEm,
+            codePalette = codePalette,
+        )
+        synchronized(renderedLayoutLock) {
+            renderedLayoutCache[key] = built
+        }
+        return built
+    }
 
     fun resolveTypeface(
         fontFamily: String,

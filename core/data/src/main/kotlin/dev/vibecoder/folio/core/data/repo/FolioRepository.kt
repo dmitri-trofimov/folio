@@ -1,5 +1,6 @@
 package dev.vibecoder.folio.core.data.repo
 
+import androidx.room.withTransaction
 import dev.vibecoder.folio.core.data.db.BookEntity
 import dev.vibecoder.folio.core.data.db.BookWithRelations
 import dev.vibecoder.folio.core.data.db.BookmarkEntity
@@ -38,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -184,6 +186,9 @@ class FolioRepository(
     fun observeBook(bookId: String): Flow<LibraryBook?> =
         dao.observeBookById(bookId).map { it?.toDomain() }
 
+    fun observeBookContentRevision(bookId: String): Flow<Int?> =
+        dao.observeBookContentRevision(bookId).distinctUntilChanged()
+
     fun observeBookmarksForBook(bookId: String): Flow<List<BookmarkItem>> =
         dao.observeBookmarksForBook(bookId).map { list -> list.map { it.toDomain() } }
 
@@ -279,22 +284,24 @@ class FolioRepository(
         chapterTitle: String?,
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        dao.upsertReadingPosition(
-            ReadingPositionEntity(
-                bookId = bookId,
-                bodyIndex = locator.bodyIndex,
-                blockIndex = locator.blockIndex,
-                charOffset = locator.charOffset,
-                progressRatio = progressRatio.coerceIn(0f, 1f),
-                currentPage = currentPage.coerceAtLeast(1),
-                totalPages = totalPages.coerceAtLeast(1),
-                chapterTitle = chapterTitle,
-                updatedAt = now,
-            ),
-        )
-        dao.touchLastReadAt(bookId, now)
-        if (progressRatio >= 0.995f) {
-            dao.setBookFinished(bookId, true)
+        database.withTransaction {
+            dao.upsertReadingPosition(
+                ReadingPositionEntity(
+                    bookId = bookId,
+                    bodyIndex = locator.bodyIndex,
+                    blockIndex = locator.blockIndex,
+                    charOffset = locator.charOffset,
+                    progressRatio = progressRatio.coerceIn(0f, 1f),
+                    currentPage = currentPage.coerceAtLeast(1),
+                    totalPages = totalPages.coerceAtLeast(1),
+                    chapterTitle = chapterTitle,
+                    updatedAt = now,
+                ),
+            )
+            dao.touchLastReadAt(bookId, now)
+            if (progressRatio >= 0.995f) {
+                dao.setBookFinished(bookId, true)
+            }
         }
     }
 

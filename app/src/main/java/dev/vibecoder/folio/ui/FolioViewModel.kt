@@ -31,6 +31,7 @@ import dev.vibecoder.folio.core.domain.ReadingSessionItem
 import dev.vibecoder.folio.core.domain.SeriesSummary
 import dev.vibecoder.folio.core.domain.ShelfItem
 import dev.vibecoder.folio.core.domain.WatchedFolderItem
+import dev.vibecoder.folio.core.parser.pagination.FolioTextLayoutEngine
 import dev.vibecoder.folio.ui.components.OfflineBitmapCache
 import dev.vibecoder.folio.ui.navigation.FolioScreen
 import dev.vibecoder.folio.ui.navigation.ReaderListsTab
@@ -498,6 +499,7 @@ class FolioViewModel(
 
     fun clearCache(bookId: String? = null, showToast: Boolean = true) {
         viewModelScope.launch {
+            FolioTextLayoutEngine.clearRenderedLayoutCache()
             if (!bookId.isNullOrBlank()) {
                 OfflineBitmapCache.evictBook(bookId)
                 repo.clearBookCache(bookId, bumpRevision = true)
@@ -634,6 +636,7 @@ class FolioViewModel(
 
     // Book & Shelf actions
     fun observeBook(bookId: String): Flow<LibraryBook?> = repo.observeBook(bookId)
+    fun observeBookContentRevision(bookId: String): Flow<Int?> = repo.observeBookContentRevision(bookId)
     fun observeBookmarks(bookId: String): Flow<List<BookmarkItem>> = repo.observeBookmarksForBook(bookId)
     fun observeQuotes(bookId: String, title: String, author: String): Flow<List<QuoteNoteItem>> =
         repo.observeQuotesForBook(bookId, title, author)
@@ -818,6 +821,7 @@ class FolioViewModel(
         viewModelScope.launch {
             val importedName = container.fontRegistry.importCustomFont(uri)
             if (importedName != null) {
+                FolioTextLayoutEngine.clearRenderedLayoutCache()
                 val updated = prefs.updateReaderSettings { it.copy(fontFamily = importedName) }
                 startupCache.updateReaderSettingsAsync(updated)
             }

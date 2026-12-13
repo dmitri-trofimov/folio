@@ -152,20 +152,55 @@ data class PaginatedBook(
 
     fun pageForLocator(locator: BookLocator): Int {
         if (pages.isEmpty()) return 0
-        for (page in pages) {
-            for (slice in page.slices) {
+
+        fun pageContainsLocator(page: ReflowPage): Boolean {
+            for (i in page.slices.indices) {
+                val slice = page.slices[i]
                 if (slice.bodyIndex == locator.bodyIndex && slice.blockIndex == locator.blockIndex) {
                     val sliceLen = slice.endOffset - slice.startOffset
                     if (sliceLen == 0 && locator.charOffset == slice.startOffset) {
-                        return page.pageIndex
+                        return true
                     }
                     if (locator.charOffset >= slice.startOffset && locator.charOffset < slice.endOffset) {
-                        return page.pageIndex
+                        return true
                     }
                 }
             }
+            return false
         }
-        // Fallback: closest page whose startLocator <= locator
+
+        // Fast O(log P) binary search for monotonic ReflowPaginator pages
+        var lo = 0
+        var hi = pages.lastIndex
+        var cand = 0
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (pages[mid].startLocator <= locator) {
+                cand = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+
+        if (pageContainsLocator(pages[cand])) return pages[cand].pageIndex
+        if (cand > 0 && pageContainsLocator(pages[cand - 1])) return pages[cand - 1].pageIndex
+        if (cand + 1 < pages.size && pageContainsLocator(pages[cand + 1])) return pages[cand + 1].pageIndex
+
+        // If surrounding pages are strictly monotonic and bounded around `locator`, no other page can match
+        val prevStrictlyBefore = cand == 0 || (
+            pages[cand - 1].startLocator < pages[cand].startLocator &&
+                pages[cand - 1].endLocator < locator
+            )
+        val nextStrictlyAfter = cand + 1 >= pages.size || pages[cand + 1].startLocator > locator
+        if (prevStrictlyBefore && nextStrictlyAfter && pages[cand].startLocator <= locator) {
+            return pages[cand].pageIndex
+        }
+
+        // Safe linear fallback for synthetic/non-monotonic page lists
+        for (page in pages) {
+            if (pageContainsLocator(page)) return page.pageIndex
+        }
         var best = 0
         for (page in pages) {
             if (page.startLocator <= locator) {
