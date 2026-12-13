@@ -22,7 +22,7 @@ class BookRevisionAndReloadTest {
         val existing = BookEntity(
             id = "book-1",
             sha256 = "old-sha",
-            format = BookFormat.FB3.name,
+            format = BookFormat.FB2.name,
             title = "Old Title",
             subtitle = null,
             annotation = "",
@@ -37,8 +37,8 @@ class BookRevisionAndReloadTest {
             seriesNumber = null,
             genresCsv = "",
             keywordsCsv = "",
-            filePath = "/tmp/old.fb3",
-            originalFileName = "book.fb3",
+            filePath = "/tmp/old.fb2",
+            originalFileName = "book.fb2",
             fileSizeBytes = 100L,
             coverPath = null,
             totalChars = 500,
@@ -48,7 +48,7 @@ class BookRevisionAndReloadTest {
             isFinished = false,
             isPostponed = true,
             isArchived = false,
-            sourceUri = "file:///sdcard/Books/book.fb3",
+            sourceUri = "file:///sdcard/Books/book.fb2",
             sourceLastModified = 10_000L,
             sourceSize = 100L,
             contentRevision = 3,
@@ -56,7 +56,7 @@ class BookRevisionAndReloadTest {
 
         val updatedDoc = BookDocument(
             metadata = BookMetadata(
-                format = BookFormat.FB3,
+                format = BookFormat.FB2,
                 title = "Updated Title",
                 authors = listOf(AuthorInfo("Dmitri", "", "Trofimov")),
                 lang = "ru",
@@ -79,7 +79,7 @@ class BookRevisionAndReloadTest {
             toc = emptyList(),
         )
 
-        val storedFile = File.createTempFile("folio-reload-test", ".fb3").apply {
+        val storedFile = File.createTempFile("folio-reload-test", ".fb2").apply {
             writeBytes(ByteArray(256))
             deleteOnExit()
         }
@@ -88,12 +88,12 @@ class BookRevisionAndReloadTest {
             existing = existing,
             newSha256 = "new-sha",
             storedFile = storedFile,
-            originalFileName = "book.fb3",
+            originalFileName = "book.fb2",
             coverPath = "/tmp/cover.webp",
             document = updatedDoc,
             seriesId = null,
             sourceMeta = SourceFileMeta(
-                uriString = "file:///sdcard/Books/book.fb3",
+                uriString = "file:///sdcard/Books/book.fb2",
                 lastModified = 20_000L,
                 size = 256L,
             ),
@@ -109,5 +109,16 @@ class BookRevisionAndReloadTest {
         assertThat(updated.isPostponed).isTrue()
         assertThat(updated.isFinished).isFalse()
         assertThat(updated.isArchived).isFalse()
+    }
+
+    @Test
+    fun `isSupportedBookFileName accepts FB2 and EPUB variants and rejects FB3`() {
+        assertThat(BookImportManager.isSupportedBookFileName("book.fb2")).isTrue()
+        assertThat(BookImportManager.isSupportedBookFileName("book.fb2.zip")).isTrue()
+        assertThat(BookImportManager.isSupportedBookFileName("book.fbz")).isTrue()
+        assertThat(BookImportManager.isSupportedBookFileName("book.epub")).isTrue()
+        assertThat(BookImportManager.isSupportedBookFileName("book.epub.zip")).isTrue()
+        assertThat(BookImportManager.isSupportedBookFileName("book.fb3")).isFalse()
+        assertThat(BookImportManager.isSupportedBookFileName("BOOK.FB3")).isFalse()
     }
 }

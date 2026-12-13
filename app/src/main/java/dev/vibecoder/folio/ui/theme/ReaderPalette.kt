@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import dev.vibecoder.folio.core.domain.CodeSyntaxPaletteArgb
 import dev.vibecoder.folio.core.domain.FolioCustomSwatches
 import dev.vibecoder.folio.core.domain.ReaderSettings
 import dev.vibecoder.folio.core.domain.ReaderThemePreset
@@ -28,8 +30,23 @@ data class ReaderPalette(
     val linkAccent: Color = Color(0xFF3D3DC7),
     val calloutAccent: Color = Color(0xFF24577A),
     val calloutBackground: Color = Color(0xFF24577A).copy(alpha = 0.065f),
+    val codeCardBackground: Color = Color(0xFFF6F8FA),
+    val codeCardBar: Color = Color(0xFF24577A).copy(alpha = 0.48f),
+    val codeCardBorder: Color? = null,
+    val codeKeyword: Color = Color(0xFF1E5079),
+    val codeString: Color = Color(0xFFA04121),
+    val codeType: Color = Color(0xFF1F6860),
+    val codeComment: Color = Color(0xFF6A737D),
     val isDarkCanvas: Boolean,
-)
+) {
+    val codeSyntaxArgb: CodeSyntaxPaletteArgb
+        get() = CodeSyntaxPaletteArgb(
+            keywordArgb = codeKeyword.toArgb(),
+            stringArgb = codeString.toArgb(),
+            typeArgb = codeType.toArgb(),
+            commentArgb = codeComment.toArgb(),
+        )
+}
 
 object ReaderPalettes {
     val Light = ReaderPalette(
@@ -49,6 +66,12 @@ object ReaderPalettes {
         linkAccent = Color(0xFF262FAB),
         calloutAccent = Color(0xFF24577A),
         calloutBackground = Color(0xFF24577A).copy(alpha = 0.065f),
+        codeCardBackground = Color(0xFFF6F8FA),
+        codeCardBar = Color(0xFF24577A).copy(alpha = 0.45f),
+        codeKeyword = Color(0xFF1E5079),
+        codeString = Color(0xFFA04121),
+        codeType = Color(0xFF1F6860),
+        codeComment = Color(0xFF6A737D),
         isDarkCanvas = false,
     )
 
@@ -69,6 +92,12 @@ object ReaderPalettes {
         linkAccent = Color(0xFF9E3D00),
         calloutAccent = Color(0xFF8C3F23),
         calloutBackground = Color(0xFF8C3F23).copy(alpha = 0.07f),
+        codeCardBackground = Color(0xFFF1E8D4),
+        codeCardBar = Color(0xFF76634D).copy(alpha = 0.55f),
+        codeKeyword = Color(0xFF1F4E70),
+        codeString = Color(0xFF9A3B1E),
+        codeType = Color(0xFF27635D),
+        codeComment = Color(0xFF756A5C),
         isDarkCanvas = false,
     )
 
@@ -89,6 +118,12 @@ object ReaderPalettes {
         linkAccent = Color(0xFFFF884C),
         calloutAccent = Color(0xFF6CB0E0),
         calloutBackground = Color(0xFF6CB0E0).copy(alpha = 0.085f),
+        codeCardBackground = Color(0xFF3E3E41),
+        codeCardBar = Color(0xFFB8B5BE).copy(alpha = 0.42f),
+        codeKeyword = Color(0xFF84C2F0),
+        codeString = Color(0xFFE9A486),
+        codeType = Color(0xFF8AD1C2),
+        codeComment = Color(0xFFA8A8AE),
         isDarkCanvas = true,
     )
 
@@ -109,6 +144,12 @@ object ReaderPalettes {
         linkAccent = Color(0xFFFF884C),
         calloutAccent = Color(0xFF6CB0E0),
         calloutBackground = Color(0xFF6CB0E0).copy(alpha = 0.085f),
+        codeCardBackground = Color(0xFF101317),
+        codeCardBar = Color(0xFF8E8E93).copy(alpha = 0.40f),
+        codeKeyword = Color(0xFF79B8E8),
+        codeString = Color(0xFFDF9677),
+        codeType = Color(0xFF7EC4B6),
+        codeComment = Color(0xFF7B808B),
         isDarkCanvas = true,
     )
 
@@ -122,6 +163,13 @@ object ReaderPalettes {
                 brandOrange = Color(0xFF0B0B0B),
                 calloutAccent = Color(0xFF0B0B0B),
                 calloutBackground = Color(0xFF0B0B0B).copy(alpha = 0.06f),
+                codeCardBackground = Color(0xFF0B0B0B).copy(alpha = 0.045f),
+                codeCardBar = Color(0xFF0B0B0B),
+                codeCardBorder = Color(0xFF0B0B0B),
+                codeKeyword = Color(0xFF0B0B0B),
+                codeString = Color(0xFF0B0B0B),
+                codeType = Color(0xFF0B0B0B),
+                codeComment = Color(0xFF424242),
                 divider = Color(0xFF0B0B0B),
                 activeTocRowFill = Color(0xFFDEDEDE),
                 switchUncheckedTrack = Color(0xFFFFFFFF),
@@ -155,6 +203,8 @@ object ReaderPalettes {
                     runningHeader = fgColor.copy(alpha = 0.56f),
                     calloutAccent = customCalloutAccent,
                     calloutBackground = customCalloutBg,
+                    codeCardBackground = if (darkBg) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.048f),
+                    codeCardBar = fgColor.copy(alpha = 0.36f),
                     isDarkCanvas = darkBg,
                 )
             }

@@ -193,7 +193,7 @@ def audit_compose_sources(root: Path, errors: list[str], warnings: list[str]):
                 if m:
                     literal = m.group(1)
                     # Ignore pure punctuation / format placeholders like "•", "—", "FB2"
-                    if any(ch.isalpha() for ch in literal) and literal not in ("FB2", "FB3", "Folio", "Aa"):
+                    if any(ch.isalpha() for ch in literal) and literal not in ("FB2", "EPUB", "Folio", "Aa"):
                         warnings.append(
                             f"[I18N HARDCODED TEXT] {kf.relative_to(root)}:{line_no} -> Text(\"{literal}\") (prefer stringResource)"
                         )

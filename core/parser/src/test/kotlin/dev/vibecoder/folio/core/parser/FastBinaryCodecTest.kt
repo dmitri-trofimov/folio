@@ -36,12 +36,10 @@ class FastBinaryCodecTest {
     }
 
     @Test
-    fun `book document binary round-trip is lossless across rich FB2, FB3, and EPUB fixtures`() {
+    fun `book document binary round-trip is lossless across rich FB2 and EPUB fixtures`() {
         for (fixture in listOf(
             "01_clean_utf8_rich.fb2",
             "02_win1251_cyrillic.fb2",
-            "06_standard_opc.fb3",
-            "07_relative_rels_ru.fb3",
             "09_classic_epub2_ncx.epub",
             "10_rich_epub3_typography_ru.epub",
         )) {

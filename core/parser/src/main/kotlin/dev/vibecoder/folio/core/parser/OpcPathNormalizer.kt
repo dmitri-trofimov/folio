@@ -2,7 +2,7 @@ package dev.vibecoder.folio.core.parser
 
 object OpcPathNormalizer {
     /**
-     * Resolves an OPC Relationship Target relative to [ownerPartPath] (e.g. "fb3/meta/description.xml")
+     * Resolves a target path relative to [ownerPartPath] (e.g. "OEBPS/content.opf")
      * into a normalized ZIP entry path without a leading slash.
      */
     fun resolve(ownerPartPath: String, rawTarget: String): String {
@@ -18,19 +18,6 @@ object OpcPathNormalizer {
             if (baseDir.isEmpty()) cleanTarget else "$baseDir/$cleanTarget"
         }
         return normalizePosix(combined)
-    }
-
-    /**
-     * Computes the OPC `.rels` entry path for a given part path.
-     * Example: "" -> "_rels/.rels"
-     * Example: "fb3/meta/description.xml" -> "fb3/meta/_rels/description.xml.rels"
-     */
-    fun relsPathForPart(partPath: String): String {
-        val normalized = normalizePosix(partPath.removePrefix("/"))
-        if (normalized.isEmpty()) return "_rels/.rels"
-        val dir = normalized.substringBeforeLast('/', missingDelimiterValue = "")
-        val fileName = normalized.substringAfterLast('/')
-        return if (dir.isEmpty()) "_rels/$fileName.rels" else "$dir/_rels/$fileName.rels"
     }
 
     fun normalizePosix(path: String): String {

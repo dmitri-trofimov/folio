@@ -110,48 +110,6 @@
       ]
     },
     {
-      "filename": "06_standard_opc.fb3",
-      "sha256": "f85c644d7ae52516ad8fa6b2c9c66a940a6153723eb95fec9477a94945db5133",
-      "sizeBytes": 4758,
-      "valid": true,
-      "format": "FB3",
-      "title": "The Open Packaging Handbook",
-      "authors": [
-        "Clara Lindqvist"
-      ],
-      "seriesName": "The Folio Chronicles",
-      "seriesNumber": 2,
-      "lang": "en",
-      "hasCover": true,
-      "tocCount": 2,
-      "footnoteCount": 1,
-      "canarySubstrings": [
-        "Clean relationships make resilient books.",
-        "Zero Base64 decoding overhead",
-        "two-column landscape layouts"
-      ]
-    },
-    {
-      "filename": "07_relative_rels_ru.fb3",
-      "sha256": "dc429de3ce7a9bf721123f953f8e22545b3c68442888f6735ce1d98283064634",
-      "sizeBytes": 3837,
-      "valid": true,
-      "format": "FB3",
-      "title": "Геометрия страницы",
-      "authors": [
-        "Ирина Белова"
-      ],
-      "seriesName": "Библиотека Фолио",
-      "seriesNumber": 2,
-      "lang": "ru",
-      "hasCover": true,
-      "tocCount": 1,
-      "footnoteCount": 1,
-      "canarySubstrings": [
-        "нормализовать пути со слешем в начале"
-      ]
-    },
-    {
       "filename": "08_corrupt_truncated.fb2",
       "sha256": "be7db0f06564cb489a0c3463f7786dae2a1635c6194be81901319665c1afcc20",
       "sizeBytes": 94,

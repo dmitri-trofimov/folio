@@ -34,14 +34,14 @@ class FolioFilterSortAndQuotesTest {
         val b2 = LibraryBook(
             id = "2",
             sha256 = "h2",
-            format = BookFormat.FB3,
+            format = BookFormat.FB2,
             title = "First Volume",
             authors = listOf("Elena Morozova"),
             lang = "en",
             seriesName = "Chronicles",
             seriesNumber = 1,
             genres = listOf("sf_cyberpunk"),
-            filePath = "/tmp/2.fb3",
+            filePath = "/tmp/2.fb2",
             progressRatio = 0f,
             lastReadAt = 0L,
         )

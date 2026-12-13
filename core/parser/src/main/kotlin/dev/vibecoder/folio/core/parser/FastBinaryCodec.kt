@@ -47,13 +47,13 @@ import java.nio.charset.StandardCharsets
  */
 object FastBinaryCodec {
     private const val MAGIC_DOM = 0x464C444D // "FLDM"
-    private const val VERSION_DOM = 8
+    private const val VERSION_DOM = 10
 
     private const val MAGIC_PAGINATED = 0x464C5047 // "FLPG"
-    private const val VERSION_PAGINATED = 17
+    private const val VERSION_PAGINATED = 19
 
     private const val MAGIC_SNAPSHOT = 0x464C5353 // "FLSS"
-    private const val VERSION_SNAPSHOT = 17
+    private const val VERSION_SNAPSHOT = 20
 
     private const val IO_BUFFER_BYTES = 64 * 1024
     private const val MAX_SAFE_STRING_BYTES = 32 * 1024 * 1024
@@ -596,6 +596,7 @@ object FastBinaryCodec {
                 if (node.isCodeBlockLine) flags = flags or 2
                 if (node.isBulletItem) flags = flags or 4
                 if (node.pageBreakBefore) flags = flags or 8
+                if (node.startsNewCodeBlock) flags = flags or 16
                 writeByte(flags)
                 writeNullableBlockTypography(node.publisherStyle)
             }
@@ -681,6 +682,7 @@ object FastBinaryCodec {
                     indentFirstLine = (flags and 1) != 0,
                     isCodeBlockLine = (flags and 2) != 0,
                     isBulletItem = (flags and 4) != 0,
+                    startsNewCodeBlock = (flags and 16) != 0,
                     pageBreakBefore = (flags and 8) != 0,
                     publisherStyle = readNullableBlockTypography(),
                 )

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Deterministic FB2 (.fb2, .fb2.zip, .fbz), FB3 (.fb3) & EPUB (.epub) edge-case fixture generator for Folio.
+Deterministic FB2 (.fb2, .fb2.zip, .fbz) & EPUB (.epub) edge-case fixture generator for Folio.
 Zero external dependencies (uses Python stdlib only).
 """
 
@@ -223,159 +223,6 @@ def build_03_misdeclared_entities() -> bytes:
 </FictionBook>
 """
     return xml.encode("cp1251")
-
-
-def build_06_standard_opc_fb3(cover_png: bytes, fig_png: bytes) -> bytes:
-    buf_path = BytesIO()
-    content_types = """<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Override PartName="/fb3/description.xml" ContentType="application/fb3-description+xml"/>
-  <Override PartName="/fb3/body.xml" ContentType="application/fb3-body+xml"/>
-</Types>"""
-    root_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdBook" Type="http://www.fictionbook.org/FictionBook3/relationships/Book" Target="fb3/description.xml"/>
-  <Relationship Id="rIdThumb" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="fb3/img/cover.png"/>
-</Relationships>"""
-    desc_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdBody" Type="http://www.fictionbook.org/FictionBook3/relationships/body" Target="body.xml"/>
-</Relationships>"""
-    body_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdImg1" Type="http://www.fictionbook.org/FictionBook3/relationships/image" Target="img/diagram.png"/>
-</Relationships>"""
-    description = """<?xml version="1.0" encoding="UTF-8"?>
-<fb3-description xmlns="http://www.fictionbook.org/FictionBook3/description" id="f3-0001-standard" version="1.0">
-  <title>
-    <main>The Open Packaging Handbook</main>
-    <sub>Native FB3 Architecture</sub>
-  </title>
-  <fb3-relations>
-    <subject link="author" id="auth1">
-      <title><main>Clara Lindqvist</main></title>
-      <first-name>Clara</first-name>
-      <last-name>Lindqvist</last-name>
-    </subject>
-  </fb3-relations>
-  <fb3-classification>
-    <subject>comp_programming</subject>
-  </fb3-classification>
-  <sequence title="The Folio Chronicles" number="2"/>
-  <lang>en</lang>
-  <written lang="en" date="2026-01-15">2026</written>
-  <annotation>
-    <p>Standard FictionBook 3.0 OPC container verifying description relationships, ordered/unordered lists, tables, inline images, and notebodies.</p>
-  </annotation>
-  <publisher>Northern Meridian Press</publisher>
-  <isbn>978-9916-0-0002-1</isbn>
-</fb3-description>"""
-    body = """<?xml version="1.0" encoding="UTF-8"?>
-<fb3-body xmlns="http://www.fictionbook.org/FictionBook3/body">
-  <section id="fb3_sec1">
-    <title><p>Chapter 1. Inside the OPC Container</p></title>
-    <epigraph><p>Clean relationships make resilient books.</p></epigraph>
-    <p>FictionBook 3 packages structured XML parts and raw binary images inside a standard ZIP container without Base64 inflation<note href="#fb3_fn1">[1]</note>.</p>
-    <ul>
-      <li>Zero Base64 decoding overhead</li>
-      <li>Explicit MIME types in Content_Types</li>
-      <li>Native ordered and unordered lists</li>
-    </ul>
-    <ol>
-      <li>Read root relationships</li>
-      <li>Parse description metadata</li>
-      <li>Stream body sections</li>
-    </ol>
-    <p><img src="rIdImg1"/></p>
-  </section>
-  <section id="fb3_sec2">
-    <title><p>Chapter 2. Pagination Fidelity</p></title>
-    <p>Reflowing across portrait and two-column landscape layouts preserves exact block and character offsets.</p>
-  </section>
-  <notebody id="fb3_fn1">
-    <title><p>1</p></title>
-    <p>FB3 inline notebody target verified via relationship-aware DOM builder.</p>
-  </notebody>
-</fb3-body>"""
-
-    with zipfile.ZipFile(buf_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", content_types)
-        z.writestr("_rels/.rels", root_rels)
-        z.writestr("fb3/description.xml", description)
-        z.writestr("fb3/_rels/description.xml.rels", desc_rels)
-        z.writestr("fb3/body.xml", body)
-        z.writestr("fb3/_rels/body.xml.rels", body_rels)
-        z.writestr("fb3/img/cover.png", cover_png)
-        z.writestr("fb3/img/diagram.png", fig_png)
-    return buf_path.getvalue()
-
-
-def build_07_relative_rels_ru_fb3(cover_png: bytes) -> bytes:
-    buf_path = BytesIO()
-    content_types = """<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Override PartName="/fb3/meta/description.xml" ContentType="application/fb3-description+xml"/>
-  <Override PartName="/fb3/text/body.xml" ContentType="application/fb3-body+xml"/>
-</Types>"""
-    # Leading slash and nested subdirectories + ../ relative traversal!
-    root_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://www.fictionbook.org/FictionBook3/relationships/Book" Target="/fb3/meta/description.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail" Target="/assets/cover.png"/>
-</Relationships>"""
-    desc_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdBody" Type="http://www.fictionbook.org/FictionBook3/relationships/body" Target="../text/body.xml"/>
-</Relationships>"""
-    body_rels = """<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rCoverRef" Type="http://www.fictionbook.org/FictionBook3/relationships/image" Target="../../assets/cover.png"/>
-</Relationships>"""
-    description = """<?xml version="1.0" encoding="UTF-8"?>
-<fb3-description xmlns="http://www.fictionbook.org/FictionBook3/description" id="f3-0002-ru-rels" version="1.0">
-  <title>
-    <main>Геометрия страницы</main>
-  </title>
-  <fb3-relations>
-    <subject link="author" id="a1">
-      <title><main>Ирина Белова</main></title>
-      <first-name>Ирина</first-name>
-      <last-name>Белова</last-name>
-    </subject>
-  </fb3-relations>
-  <sequence title="Библиотека Фолио" number="2"/>
-  <lang>ru</lang>
-  <written lang="ru" date="2025-11-01">2025</written>
-  <annotation>
-    <p>Проверка относительных путей ../ в связях OPC и кириллической вёрстки формата FB3.</p>
-  </annotation>
-</fb3-description>"""
-    body = """<?xml version="1.0" encoding="UTF-8"?>
-<fb3-body xmlns="http://www.fictionbook.org/FictionBook3/body">
-  <section id="s1">
-    <title><p>Глава 1. Относительные маршруты</p></title>
-    <p>Парсер обязан корректно нормализовать пути со слешем в начале и переходами на уровень выше в архиве FB3<note href="#n1">[1]</note>.</p>
-    <p><img src="rCoverRef"/></p>
-  </section>
-  <notebody id="n1">
-    <title><p>1</p></title>
-    <p>Сноска в русском файле FB3 с вложенными директориями пакета.</p>
-  </notebody>
-</fb3-body>"""
-
-    with zipfile.ZipFile(buf_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", content_types)
-        z.writestr("_rels/.rels", root_rels)
-        z.writestr("fb3/meta/description.xml", description)
-        z.writestr("fb3/meta/_rels/description.xml.rels", desc_rels)
-        z.writestr("fb3/text/body.xml", body)
-        z.writestr("fb3/text/_rels/body.xml.rels", body_rels)
-        z.writestr("assets/cover.png", cover_png)
-    return buf_path.getvalue()
 
 
 from io import BytesIO
@@ -860,44 +707,6 @@ def generate_all(out_dir: Path) -> list[dict]:
         "canarySubstrings": ["typographic placeholder cover in Folio"],
     })
 
-    # 06: Standard OPC .fb3
-    f06 = build_06_standard_opc_fb3(cover_navy, fig_sepia)
-    write_fixture("06_standard_opc.fb3", f06, {
-        "valid": True,
-        "format": "FB3",
-        "title": "The Open Packaging Handbook",
-        "authors": ["Clara Lindqvist"],
-        "seriesName": "The Folio Chronicles",
-        "seriesNumber": 2,
-        "lang": "en",
-        "hasCover": True,
-        "tocCount": 2,
-        "footnoteCount": 1,
-        "canarySubstrings": [
-            "Clean relationships make resilient books.",
-            "Zero Base64 decoding overhead",
-            "two-column landscape layouts",
-        ],
-    })
-
-    # 07: Relative-rels Russian .fb3
-    f07 = build_07_relative_rels_ru_fb3(cover_teal)
-    write_fixture("07_relative_rels_ru.fb3", f07, {
-        "valid": True,
-        "format": "FB3",
-        "title": "Геометрия страницы",
-        "authors": ["Ирина Белова"],
-        "seriesName": "Библиотека Фолио",
-        "seriesNumber": 2,
-        "lang": "ru",
-        "hasCover": True,
-        "tocCount": 1,
-        "footnoteCount": 1,
-        "canarySubstrings": [
-            "нормализовать пути со слешем в начале",
-        ],
-    })
-
     # 08: Corrupt / truncated XML
     corrupt_bytes = b'<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info><book-title>Broken'
     write_fixture("08_corrupt_truncated.fb2", corrupt_bytes, {
@@ -984,7 +793,7 @@ def push_to_adb(out_dir: Path, manifest: list[dict], serial: str | None) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate FB2/FB3 edge-case test corpus for Folio.")
+    parser = argparse.ArgumentParser(description="Generate FB2 & EPUB edge-case test corpus for Folio.")
     parser.add_argument("--out", required=True, help="Output directory for generated fixtures and manifest.json")
     parser.add_argument("--push-adb", action="store_true", help="Also push valid fixtures to /sdcard/Download/FolioTestBooks")
     parser.add_argument("--serial", default=None, help="Optional ADB device serial")

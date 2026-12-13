@@ -142,7 +142,7 @@ object CalloutMetrics {
     }
 
     /**
-     * Applies the FB2/FB3 `<cite id="callout_*">` / `<blockquote id="callout_*">` heuristic:
+     * Applies the FB2 `<cite id="callout_*">` heuristic:
      * when there are >= 2 paragraphs and the first paragraph is short (<= 60 chars) without
      * a trailing period `.`, treats the first paragraph as the uppercase kicker and the rest as body.
      */
@@ -156,6 +156,60 @@ object CalloutMetrics {
         }
         return null to nonBlank
     }
+}
+
+data class CodeSyntaxPaletteArgb(
+    val keywordArgb: Int,
+    val stringArgb: Int,
+    val typeArgb: Int,
+    val commentArgb: Int,
+)
+
+/**
+ * Shared editorial code-card geometry and monospace font tokens for contiguous
+ * [PageSliceKind.CODE_LINE] blocks (`0dp` left edge with `2.5dp` bar, `5dp` right-side corners)
+ * so `ReflowPaginator` and `ReaderScreen` compute pixel-identical widths and paddings.
+ */
+object CodeBlockMetrics {
+    const val MONOSPACE_FONT_FAMILY: String = "JetBrains Mono NL"
+    const val BAR_WIDTH_DP: Float = 2.5f
+    const val PAD_AFTER_BAR_START_DP: Float = 7.5f
+    const val CONTENT_START_FROM_CARD_LEFT_DP: Float = BAR_WIDTH_DP + PAD_AFTER_BAR_START_DP
+    const val CONTENT_END_DP: Float = 6.5f
+    const val CORNER_RADIUS_DP: Float = 5f
+    const val PAD_TOP_DP: Float = 7f
+    const val PAD_BOTTOM_DP: Float = 7.5f
+    const val PAD_CONT_TOP_DP: Float = 5f
+    const val PAD_CONT_BOTTOM_DP: Float = 5f
+    const val OUTER_VERTICAL_AIR_DP: Float = 5f
+    const val FONT_SIZE_SCALE: Float = 0.72f
+    const val MIN_FONT_SIZE_SCALE: Float = 0.50f
+    const val TARGET_FIT_COLUMNS: Float = 48.5f
+    const val MONOSPACE_ADVANCE_EM: Float = 0.60f
+    const val MAX_LINE_HEIGHT_MULT: Float = 1.24f
+
+    fun horizontalInsetPx(density: Float): Int =
+        (CONTENT_START_FROM_CARD_LEFT_DP * density).roundToInt() + (CONTENT_END_DP * density).roundToInt()
+
+    fun padTopPx(density: Float): Int = (PAD_TOP_DP * density).roundToInt()
+
+    fun padBottomPx(density: Float): Int = (PAD_BOTTOM_DP * density).roundToInt()
+
+    fun padContTopPx(density: Float): Int = (PAD_CONT_TOP_DP * density).roundToInt()
+
+    fun padContBottomPx(density: Float): Int = (PAD_CONT_BOTTOM_DP * density).roundToInt()
+
+    fun outerVerticalAirPx(density: Float): Int = (OUTER_VERTICAL_AIR_DP * density).roundToInt()
+
+    fun resolveEffectiveFontScale(baseFontPx: Float, innerCardWidthPx: Int): Float {
+        if (baseFontPx <= 1f || innerCardWidthPx <= 0) return FONT_SIZE_SCALE
+        val fitFontPx = innerCardWidthPx.toFloat() / (TARGET_FIT_COLUMNS * MONOSPACE_ADVANCE_EM)
+        val fitScale = fitFontPx / baseFontPx
+        return minOf(FONT_SIZE_SCALE, fitScale).coerceAtLeast(MIN_FONT_SIZE_SCALE)
+    }
+
+    fun resolveEffectiveLineSpacing(baseMultiplier: Float): Float =
+        minOf(baseMultiplier, MAX_LINE_HEIGHT_MULT).coerceAtLeast(1.12f)
 }
 
 /**

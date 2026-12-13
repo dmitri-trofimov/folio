@@ -90,7 +90,7 @@ class AppTokenAndOfflineContractTest {
         ).firstOrNull { it.isDirectory }
         assertThat(assetsDir).isNotNull()
 
-        val staticQuads = listOf("pt_serif", "pt_sans", "fira_sans", "firago")
+        val staticQuads = listOf("pt_serif", "pt_sans", "fira_sans", "firago", "jetbrains_mono_nl")
         val variablePairs = listOf(
             "source_sans_3",
             "noto_sans",

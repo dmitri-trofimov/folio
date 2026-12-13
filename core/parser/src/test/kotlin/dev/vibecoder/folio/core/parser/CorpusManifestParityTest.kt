@@ -47,10 +47,10 @@ class CorpusManifestParityTest {
     }
 
     @Test
-    fun `all 11 generated corpus fixtures satisfy manifest ground-truth and zero-base64 invariants`() {
+    fun `all 9 generated corpus fixtures satisfy manifest ground-truth and zero-base64 invariants`() {
         val manifestText = loadResourceBytes("manifest.json").toString(Charsets.UTF_8)
         val manifest = json.decodeFromString(CorpusManifest.serializer(), manifestText)
-        assertThat(manifest.fixtures).hasSize(11)
+        assertThat(manifest.fixtures).hasSize(9)
 
         val tempRoot = Files.createTempDirectory("folio_corpus_assets").toFile()
         try {

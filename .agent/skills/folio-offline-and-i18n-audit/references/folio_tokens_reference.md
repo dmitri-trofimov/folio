@@ -10,7 +10,7 @@ val FolioBrandOrangeSoft   = Color(0xFFFFEDE3)
 
 val FolioIndigoPrimary     = Color(0xFF262FAB) // Light primary CTA buttons, counters
 val FolioIndigoPrimaryDark = Color(0xFF3D3DC7) // Dark primary CTA buttons, series links
-val FolioIndigoPillLight   = Color(0xFFEAEAF9) // 'Read' pill button, FB2/FB3 format chip
+val FolioIndigoPillLight   = Color(0xFFEAEAF9) // 'Read' pill button, FB2/EPUB format chip
 val FolioIndigoChipSubtle  = Color(0xFFF4F4FC)
 
 val FolioBgLight           = Color(0xFFFFFFFF)

@@ -1234,15 +1234,14 @@ class EpubParser(
             }
 
             "pre" -> {
-                val rawCode = extractPreformattedText(el)
-                val lines = rawCode.trim('\r', '\n').lines()
-                for (rawLine in lines) {
-                    val preserved = preserveCodeIndentation(rawLine)
+                val codeLines = extractPreformattedStyledLines(el)
+                for ((lineIdx, lineStyled) in codeLines.withIndex()) {
                     ctx.emitBlock(
                         BlockNode.ParagraphBlock(
-                            content = StyledText(preserved),
+                            content = lineStyled,
                             indentFirstLine = false,
                             isCodeBlockLine = true,
+                            startsNewCodeBlock = lineIdx == 0,
                             pageBreakBefore = ctx.consumePageBreak(),
                         ),
                     )
@@ -2274,41 +2273,117 @@ class EpubParser(
         return parts.joinToString(" ")
     }
 
-    private fun extractPreformattedText(el: HtmlNode.Element): String {
+    private fun extractPreformattedStyledLines(preEl: HtmlNode.Element): List<StyledText> {
         val sb = StringBuilder()
+        val spans = ArrayList<InlineSpan>(16)
+        var firstCodeChildClass: String? = null
+
         fun walk(n: HtmlNode) {
             when (n) {
-                is HtmlNode.Text -> sb.append(n.text)
+                is HtmlNode.Text -> {
+                    val normalized = n.text.replace("\r\n", "\n").replace('\r', '\n')
+                    sb.append(normalized)
+                }
                 is HtmlNode.Element -> {
+                    if (n.tag == "code" && firstCodeChildClass == null) {
+                        firstCodeChildClass = n.attr("class")
+                    }
                     if (n.tag == "br") {
                         sb.append('\n')
                     } else {
+                        val spanStart = sb.length
+                        val spanType = CodeSyntaxHighlighter.mapHtmlClassToSpanType(n.attr("class"))
+                            ?: when (n.tag) {
+                                "strong", "b" -> SpanStyleType.CODE_KEYWORD
+                                "em", "i" -> SpanStyleType.CODE_COMMENT
+                                "u" -> SpanStyleType.UNDERLINE
+                                "s", "del", "strike" -> SpanStyleType.STRIKETHROUGH
+                                else -> null
+                            }
                         for (c in n.children) walk(c)
-                        if (n.tag in setOf("div", "p", "li")) sb.append('\n')
+                        if (spanType != null && sb.length > spanStart) {
+                            spans += InlineSpan(spanStart, sb.length, spanType)
+                        }
+                        if (n.tag in setOf("div", "p", "li") && sb.isNotEmpty() && sb[sb.length - 1] != '\n') {
+                            sb.append('\n')
+                        }
                     }
                 }
             }
         }
-        walk(el)
-        return sb.toString()
+        walk(preEl)
+
+        val fullRaw = sb.toString()
+        var trimStart = 0
+        while (trimStart < fullRaw.length && fullRaw[trimStart] == '\n') trimStart++
+        var trimEnd = fullRaw.length
+        while (trimEnd > trimStart && fullRaw[trimEnd - 1] == '\n') trimEnd--
+        if (trimStart >= trimEnd) return emptyList()
+
+        val fullStyled = StyledText(fullRaw, spans).slice(trimStart, trimEnd)
+        val rawLines = ArrayList<StyledText>()
+        var lineStart = 0
+        while (lineStart <= fullStyled.text.length) {
+            val nl = fullStyled.text.indexOf('\n', lineStart)
+            val lineEnd = if (nl >= 0) nl else fullStyled.text.length
+            rawLines += preserveCodeIndentationStyled(fullStyled.slice(lineStart, lineEnd))
+            if (nl < 0) break
+            lineStart = nl + 1
+        }
+
+        val hasExplicitTokenSpans = rawLines.any { st ->
+            st.spans.any {
+                it.type == SpanStyleType.CODE_KEYWORD ||
+                    it.type == SpanStyleType.CODE_STRING ||
+                    it.type == SpanStyleType.CODE_TYPE ||
+                    it.type == SpanStyleType.CODE_COMMENT
+            }
+        }
+        if (hasExplicitTokenSpans) return rawLines
+
+        val langHint = CodeSyntaxHighlighter.parseLanguageHint(preEl.attr("class"), firstCodeChildClass)
+        if (langHint == "") return rawLines
+        val effectiveLang = langHint
+            ?: CodeSyntaxHighlighter.detectCodeLanguage(rawLines.map { it.text }, hasExplicitBoldOrItalic = false)
+        return if (effectiveLang != null) {
+            CodeSyntaxHighlighter.highlightStyledLines(effectiveLang, rawLines)
+        } else {
+            rawLines
+        }
     }
 
-    private fun preserveCodeIndentation(line: String): String {
-        val trimmedEnd = line.trimEnd(' ', '\r')
-        if (trimmedEnd.isEmpty()) return "\u00A0"
-        val sb = StringBuilder(trimmedEnd.length)
+    private fun preserveCodeIndentationStyled(lineStyled: StyledText): StyledText {
+        val raw = lineStyled.text
+        var trimmedLen = raw.length
+        while (trimmedLen > 0 && (raw[trimmedLen - 1] == ' ' || raw[trimmedLen - 1] == '\r')) {
+            trimmedLen--
+        }
+        if (trimmedLen == 0) return StyledText("\u00A0")
+
+        val sb = StringBuilder(trimmedLen + 4)
+        val indexMap = IntArray(trimmedLen + 1)
         var leading = true
-        for (ch in trimmedEnd) {
+        for (i in 0 until trimmedLen) {
+            indexMap[i] = sb.length
+            val ch = raw[i]
             if (leading && ch == ' ') {
                 sb.append('\u00A0')
             } else if (leading && ch == '\t') {
                 sb.append("\u00A0\u00A0")
             } else {
                 leading = false
-                sb.append(if (ch == '\t') "  " else ch.toString())
+                if (ch == '\t') sb.append("  ") else sb.append(ch)
             }
         }
-        return sb.toString()
+        indexMap[trimmedLen] = sb.length
+
+        if (lineStyled.spans.isEmpty()) return StyledText(sb.toString())
+        val mappedSpans = lineStyled.spans.mapNotNull { sp ->
+            val s = indexMap[sp.start.coerceIn(0, trimmedLen)]
+            val e = indexMap[sp.end.coerceIn(0, trimmedLen)]
+            if (e > s) sp.copy(start = s, end = e) else null
+        }
+        return StyledText(sb.toString(), mappedSpans)
     }
 
     private fun splitStyledByNewline(st: StyledText): List<StyledText> {

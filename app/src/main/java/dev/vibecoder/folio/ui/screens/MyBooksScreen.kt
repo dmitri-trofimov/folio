@@ -715,10 +715,10 @@ private fun MyBooksScreenPreview() {
         LibraryBook(
             id = "2",
             sha256 = "b",
-            format = BookFormat.FB3,
+            format = BookFormat.EPUB,
             title = "Тишина бумажного переплета",
             authors = listOf("Алексей Соколов"),
-            filePath = "/tmp/b.fb3",
+            filePath = "/tmp/b.epub",
             progressRatio = 0.42f,
             lastReadAt = 90L,
         ),

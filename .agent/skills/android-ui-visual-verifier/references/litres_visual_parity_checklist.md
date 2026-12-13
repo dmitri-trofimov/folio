@@ -22,7 +22,7 @@ Verify each screen against these exact visual invariants captured from `SM_S916B
 ## 3. `Book Card` (`О книге`)
 - Full-bleed blurred cover backdrop extending behind transparent status bar (`statusBarsPadding()` applied to top floating circular `←`, `•••`, `♡` buttons).
 - Centered crisp cover + centered white Author & Title.
-- Overlapping `24dp` top-rounded surface sheet with floating `FB2` / `FB3` format pill straddling the top border.
+- Overlapping `24dp` top-rounded surface sheet with floating `FB2` / `EPUB` format pill straddling the top border.
 - Primary `#262FAB` `Start reading` / `Continue reading` button, 3-column local stats (`% Read`, `Bookmarks`, `Quotes`), dot-separated metadata line, `#3D3DC7` clickable series row, and expandable annotation.
 
 ## 4. `Reader` (`Читалка`) Canvas, Overlays & Settings

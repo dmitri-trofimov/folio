@@ -351,6 +351,7 @@ class Fb2Parser(
                 }
             }
         }
+        enrichFb2CodeRunsInPlace(blocks)
     }
 
     private fun parseSection(
@@ -461,6 +462,7 @@ class Fb2Parser(
                 val noteBlocks = mutableListOf<BlockNode>()
                 parseSection(parser, sectionDepth = 0, blocks = noteBlocks, toc = null, collectToc = false)
                 if (noteId.isNotEmpty()) {
+                    enrichFb2CodeRunsInPlace(noteBlocks)
                     val titleBlock = noteBlocks.firstOrNull() as? BlockNode.SectionTitleBlock
                     val contentBlocks = if (titleBlock != null) noteBlocks.drop(1) else noteBlocks
                     footnotes[noteId] = FootnoteBody(
@@ -981,6 +983,45 @@ internal fun buildParagraphBlock(styled: StyledText): BlockNode.ParagraphBlock {
         isCodeBlockLine = entireParagraphIsCode,
         isBulletItem = isBullet,
     )
+}
+
+internal fun enrichFb2CodeRunsInPlace(blocks: MutableList<BlockNode>) {
+    var i = 0
+    while (i < blocks.size) {
+        val first = blocks[i]
+        if (first is BlockNode.ParagraphBlock && first.isCodeBlockLine) {
+            var j = i + 1
+            while (j < blocks.size) {
+                val nxt = blocks[j]
+                if (nxt is BlockNode.ParagraphBlock && nxt.isCodeBlockLine) {
+                    j++
+                } else {
+                    break
+                }
+            }
+            val runBlocks = (i until j).map { blocks[it] as BlockNode.ParagraphBlock }
+            val hasRealCodeContent = runBlocks.any { blk ->
+                blk.content.text.any { ch -> ch != '\u00A0' && !ch.isWhitespace() }
+            }
+            if (!hasRealCodeContent) {
+                // Pure <p>&#160;</p> spacer paragraph in fiction FB2: render as clean EmptyLineBlock, never an empty code card
+                for (k in i until j) {
+                    blocks[k] = BlockNode.EmptyLineBlock
+                }
+            } else {
+                val enrichedLines = CodeSyntaxHighlighter.enrichFb2CodeRun(runBlocks.map { it.content })
+                for (offset in runBlocks.indices) {
+                    blocks[i + offset] = runBlocks[offset].copy(
+                        content = enrichedLines[offset],
+                        startsNewCodeBlock = offset == 0,
+                    )
+                }
+            }
+            i = j
+        } else {
+            i++
+        }
+    }
 }
 
 internal fun String.normalizeSpaces(): String = trim().replace(Regex("\\s+"), " ")

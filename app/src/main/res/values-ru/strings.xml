@@ -27,7 +27,7 @@
     <string name="shelf_archive">Архив</string>
     <string name="add_books_cta">Добавить книги</string>
     <string name="empty_library_title">Библиотека пока пуста</string>
-    <string name="empty_library_subtitle">Добавьте файлы .epub, .fb2, .fb2.zip, .fbz или .fb3 с устройства или выберите папку с книгами.</string>
+    <string name="empty_library_subtitle">Добавьте файлы .epub, .fb2, .fb2.zip или .fbz с устройства или выберите папку с книгами.</string>
     <string name="progress_percent_short">%1$d%%</string>
     <string name="progress_read_percent">Прочитано %1$d%%</string>
     <string name="status_finished">Прочитано</string>
@@ -149,7 +149,7 @@
     <string name="app_theme_dark">Тёмная</string>
     <string name="app_theme_eink_short">E-Ink</string>
     <string name="profile_custom_fonts_row">Импортировать свой шрифт (.ttf / .otf)</string>
-    <string name="profile_import_books_row">Импортировать файлы книг (.epub, .fb2, .fb2.zip, .fbz, .fb3)</string>
+    <string name="profile_import_books_row">Импортировать файлы книг (.epub, .fb2, .fb2.zip, .fbz)</string>
     <string name="profile_library_actions_title">Цитаты и библиотека</string>
 
     <!-- Reader Canvas & Overlays -->

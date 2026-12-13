@@ -2,7 +2,6 @@
 *.bat text eol=crlf
 gradlew text eol=lf
 *.fb2 binary
-*.fb3 binary
 *.fbz binary
 *.zip binary
 *.ttf binary

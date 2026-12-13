@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class BookFormat {
     FB2,
-    FB3,
     EPUB,
 }
 
@@ -110,6 +109,10 @@ enum class SpanStyleType {
     STRIKETHROUGH,
     UNDERLINE,
     CODE,
+    CODE_KEYWORD,
+    CODE_STRING,
+    CODE_TYPE,
+    CODE_COMMENT,
     SUBSCRIPT,
     SUPERSCRIPT,
     FOOTNOTE_REF,
@@ -197,6 +200,7 @@ sealed interface BlockNode {
         val indentFirstLine: Boolean = true,
         val isCodeBlockLine: Boolean = false,
         val isBulletItem: Boolean = false,
+        val startsNewCodeBlock: Boolean = false,
         override val pageBreakBefore: Boolean = false,
         val publisherStyle: BlockTypographyOverride? = null,
     ) : BlockNode {

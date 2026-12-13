@@ -20,6 +20,8 @@ import android.text.style.SubscriptSpan
 import android.text.style.SuperscriptSpan
 import android.text.style.UnderlineSpan
 import androidx.core.graphics.withTranslation
+import dev.vibecoder.folio.core.domain.CodeBlockMetrics
+import dev.vibecoder.folio.core.domain.CodeSyntaxPaletteArgb
 import dev.vibecoder.folio.core.domain.InlineSpan
 import dev.vibecoder.folio.core.domain.LineJustificationPlanner
 import dev.vibecoder.folio.core.domain.PreparedLayoutText
@@ -143,7 +145,8 @@ object FolioTextLayoutEngine {
             else -> Typeface.NORMAL
         }
         if (monospace) {
-            return Typeface.create(Typeface.MONOSPACE, style)
+            return typefaceResolver?.invoke(CodeBlockMetrics.MONOSPACE_FONT_FAMILY, bold, italic)
+                ?: Typeface.create(Typeface.MONOSPACE, style)
         }
         return typefaceResolver?.invoke(fontFamily, bold, italic)
             ?: Typeface.create(
@@ -207,6 +210,7 @@ object FolioTextLayoutEngine {
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
         alignEnd: Boolean = false,
         letterSpacingEm: Float = 0f,
+        codePalette: CodeSyntaxPaletteArgb? = null,
     ): Pass1LayoutResult {
         val safeWidth = widthPx.coerceAtLeast(64)
         val basePaint = buildTextPaint(
@@ -232,6 +236,7 @@ object FolioTextLayoutEngine {
             linkColorArgb = linkColorArgb,
             highlights = highlights,
             typefaceResolver = typefaceResolver,
+            codePalette = codePalette,
         )
 
         if (hyphenation && !monospace && !centered && !alignEnd && rawText.isNotEmpty()) {
@@ -344,6 +349,8 @@ object FolioTextLayoutEngine {
                 it.type == SpanStyleType.BOLD ||
                     it.type == SpanStyleType.ITALIC ||
                     it.type == SpanStyleType.CODE ||
+                    it.type == SpanStyleType.CODE_KEYWORD ||
+                    it.type == SpanStyleType.CODE_COMMENT ||
                     it.type == SpanStyleType.SUBSCRIPT ||
                     it.type == SpanStyleType.SUPERSCRIPT ||
                     it.type == SpanStyleType.FOOTNOTE_REF
@@ -390,8 +397,8 @@ object FolioTextLayoutEngine {
                     val sp = spans[k]
                     if (charIdx >= sp.start && charIdx < sp.end) {
                         when (sp.type) {
-                            SpanStyleType.BOLD, SpanStyleType.FOOTNOTE_REF -> mask = mask or 1
-                            SpanStyleType.ITALIC -> mask = mask or 2
+                            SpanStyleType.BOLD, SpanStyleType.CODE_KEYWORD, SpanStyleType.FOOTNOTE_REF -> mask = mask or 1
+                            SpanStyleType.ITALIC, SpanStyleType.CODE_COMMENT -> mask = mask or 2
                             SpanStyleType.CODE -> mask = mask or 4
                             else -> Unit
                         }
@@ -732,6 +739,7 @@ object FolioTextLayoutEngine {
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)? = null,
         alignEnd: Boolean = false,
         letterSpacingEm: Float = 0f,
+        codePalette: CodeSyntaxPaletteArgb? = null,
     ): FolioRenderedTextLayout {
         val safeWidth = widthPx.coerceAtLeast(64)
         val safeLineH = lineHeightPx.coerceAtLeast(12)
@@ -771,6 +779,7 @@ object FolioTextLayoutEngine {
             typefaceResolver = typefaceResolver,
             alignEnd = alignEnd,
             letterSpacingEm = letterSpacingEm,
+            codePalette = codePalette,
         )
 
         val basePaint = pass1Result.basePaint
@@ -807,8 +816,8 @@ object FolioTextLayoutEngine {
                 val sp = spans[k]
                 if (idx >= sp.start && idx < sp.end) {
                     when (sp.type) {
-                        SpanStyleType.BOLD, SpanStyleType.FOOTNOTE_REF -> m = m or 1
-                        SpanStyleType.ITALIC -> m = m or 2
+                        SpanStyleType.BOLD, SpanStyleType.CODE_KEYWORD, SpanStyleType.FOOTNOTE_REF -> m = m or 1
+                        SpanStyleType.ITALIC, SpanStyleType.CODE_COMMENT -> m = m or 2
                         SpanStyleType.CODE -> m = m or 4
                         else -> Unit
                     }
@@ -865,6 +874,7 @@ object FolioTextLayoutEngine {
                 linkColorArgb = linkColorArgb,
                 highlights = lineHighlights,
                 typefaceResolver = typefaceResolver,
+                codePalette = codePalette,
             )
 
             val shouldJustifyLine = justified &&
@@ -1110,6 +1120,7 @@ object FolioTextLayoutEngine {
         linkColorArgb: Int,
         highlights: List<HighlightRange>,
         typefaceResolver: ((family: String, bold: Boolean, italic: Boolean) -> Typeface?)?,
+        codePalette: CodeSyntaxPaletteArgb? = null,
     ): SpannableStringBuilder {
         val sb = SpannableStringBuilder(text)
         val len = text.length
@@ -1137,6 +1148,28 @@ object FolioTextLayoutEngine {
             when (sp.type) {
                 SpanStyleType.BOLD, SpanStyleType.ITALIC, SpanStyleType.CODE -> {
                     hasTypefaceSpan = true
+                }
+                SpanStyleType.CODE_KEYWORD -> {
+                    hasTypefaceSpan = true
+                    if (codePalette != null) {
+                        sb.setSpan(ForegroundColorSpan(codePalette.keywordArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                SpanStyleType.CODE_STRING -> {
+                    if (codePalette != null) {
+                        sb.setSpan(ForegroundColorSpan(codePalette.stringArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                SpanStyleType.CODE_TYPE -> {
+                    if (codePalette != null) {
+                        sb.setSpan(ForegroundColorSpan(codePalette.typeArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                SpanStyleType.CODE_COMMENT -> {
+                    hasTypefaceSpan = true
+                    if (codePalette != null) {
+                        sb.setSpan(ForegroundColorSpan(codePalette.commentArgb), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
                 SpanStyleType.STRIKETHROUGH -> {
                     sb.setSpan(StrikethroughSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1178,6 +1211,8 @@ object FolioTextLayoutEngine {
                     sp.type == SpanStyleType.BOLD ||
                     sp.type == SpanStyleType.ITALIC ||
                     sp.type == SpanStyleType.CODE ||
+                    sp.type == SpanStyleType.CODE_KEYWORD ||
+                    sp.type == SpanStyleType.CODE_COMMENT ||
                     sp.type == SpanStyleType.FOOTNOTE_REF
                 ) {
                     val s = sp.start.coerceIn(0, len)
@@ -1200,8 +1235,8 @@ object FolioTextLayoutEngine {
                     val sp = spans[j]
                     if (sp.start <= segS && sp.end >= segE) {
                         when (sp.type) {
-                            SpanStyleType.BOLD, SpanStyleType.FOOTNOTE_REF -> mask = mask or 1
-                            SpanStyleType.ITALIC -> mask = mask or 2
+                            SpanStyleType.BOLD, SpanStyleType.CODE_KEYWORD, SpanStyleType.FOOTNOTE_REF -> mask = mask or 1
+                            SpanStyleType.ITALIC, SpanStyleType.CODE_COMMENT -> mask = mask or 2
                             SpanStyleType.CODE -> mask = mask or 4
                             else -> Unit
                         }

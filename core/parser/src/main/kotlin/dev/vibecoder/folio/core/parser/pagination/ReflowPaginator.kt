@@ -7,6 +7,7 @@ import dev.vibecoder.folio.core.domain.BlockTextAlignment
 import dev.vibecoder.folio.core.domain.BookDocument
 import dev.vibecoder.folio.core.domain.BookLocator
 import dev.vibecoder.folio.core.domain.CalloutMetrics
+import dev.vibecoder.folio.core.domain.CodeBlockMetrics
 import dev.vibecoder.folio.core.domain.DashSpacePair
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FormulaMetrics
@@ -272,7 +273,8 @@ class SmartAndroidLineMeasurer(
             textSize = fontSizePx
             textLocale = Locale.forLanguageTag(normLang)
             typeface = if (monospace) {
-                Typeface.create(Typeface.MONOSPACE, style)
+                typefaceResolver?.invoke(CodeBlockMetrics.MONOSPACE_FONT_FAMILY, bold, italic)
+                    ?: Typeface.create(Typeface.MONOSPACE, style)
             } else {
                 typefaceResolver?.invoke(effectiveFamily, bold, italic)
                     ?: Typeface.create(
@@ -479,7 +481,6 @@ class ReflowPaginator(
         val columnHeightPx = (config.viewportHeightPx - bottomSafetyPx).coerceAtLeast(120)
 
         val proseGapPx = (baseFontPx * 0.28f).roundToInt().coerceAtLeast(4)
-        val codeGapPx = (baseFontPx * 0.08f).roundToInt().coerceAtLeast(2)
         val firstLineIndentPx = resolveSpPx(config.fontSizeSp * 1.25f).roundToInt()
         val bulletFirstLineIndentPx = resolveSpPx(config.fontSizeSp * 0.65f).roundToInt()
         val citeHorizontalInsetPx = QuoteCalloutMetrics.horizontalInsetPx(density)
@@ -496,7 +497,16 @@ class ReflowPaginator(
         val formulaPadBottomPx = FormulaMetrics.padBottomPx(density)
         val formulaOuterAirPx = FormulaMetrics.outerVerticalAirPx(density)
         val epigraphHorizontalInsetPx = EpigraphMetrics.horizontalInsetPx(density)
-        val codeLeftInsetPx = (8f * density).roundToInt()
+        val codeLeftInsetPx = CodeBlockMetrics.horizontalInsetPx(density)
+        val codeInnerWidthPx = (columnWidthPx - codeLeftInsetPx).coerceAtLeast(80)
+        val effectiveCodeScale = CodeBlockMetrics.resolveEffectiveFontScale(baseFontPx, codeInnerWidthPx)
+        val effectiveCodeLineMult = CodeBlockMetrics.resolveEffectiveLineSpacing(config.lineSpacingMultiplier)
+        val codeGapPx = (baseFontPx * effectiveCodeScale * 0.05f).roundToInt().coerceAtLeast(1)
+        val codePadTopPx = CodeBlockMetrics.padTopPx(density)
+        val codePadBottomPx = CodeBlockMetrics.padBottomPx(density)
+        val codePadContTopPx = CodeBlockMetrics.padContTopPx(density)
+        val codePadContBottomPx = CodeBlockMetrics.padContBottomPx(density)
+        val codeOuterAirPx = CodeBlockMetrics.outerVerticalAirPx(density)
         val listOuterStartPx = ListHangingMetrics.outerStartPx(density)
         val baseLineHeightPx = ceil(resolveSpPx(config.fontSizeSp * config.lineSpacingMultiplier)).roundToInt().coerceAtLeast(12)
         val dashSpaces = dashSpacePairResolver(config.fontFamily)
@@ -1360,7 +1370,17 @@ class ReflowPaginator(
                 }
 
                 else -> {
+                    val prevBlock = blocks.getOrNull(blockIdx - 1)
                     val nextBlock = blocks.getOrNull(blockIdx + 1)
+                    val isCodePara = block is BlockNode.ParagraphBlock && block.isCodeBlockLine
+                    val prevContinuesCodeRun = isCodePara &&
+                        !(block as BlockNode.ParagraphBlock).startsNewCodeBlock &&
+                        (prevBlock as? BlockNode.ParagraphBlock)?.isCodeBlockLine == true
+                    val nextContinuesCodeRun = isCodePara &&
+                        (nextBlock as? BlockNode.ParagraphBlock)?.let { it.isCodeBlockLine && !it.startsNewCodeBlock } == true
+                    val isCodeRunFirst = isCodePara && !prevContinuesCodeRun
+                    val isCodeRunLast = isCodePara && !nextContinuesCodeRun
+
                     val citeSubtitleFollowedByQuote = block is BlockNode.SubtitleBlock &&
                         block.inCite &&
                         nextBlock is BlockNode.QuoteBlock
@@ -1374,6 +1394,8 @@ class ReflowPaginator(
                         bulletIndentPx = bulletFirstLineIndentPx,
                         citeHorizontalInsetPx = citeHorizontalInsetPx,
                         codeLeftInsetPx = codeLeftInsetPx,
+                        codeFontScale = effectiveCodeScale,
+                        codeLineSpacingMult = effectiveCodeLineMult,
                         proseGapPx = proseGapPx,
                         codeGapPx = codeGapPx,
                         columnHeightPx = columnHeightPx,
@@ -1381,11 +1403,40 @@ class ReflowPaginator(
                         citeSubtitleFollowedByQuote = citeSubtitleFollowedByQuote,
                     )
 
-                    val citeSubBoxTop = if (block is BlockNode.SubtitleBlock && block.inCite) quoteInnerPadVPx else 0
-                    val citeSubBoxCont = if (block is BlockNode.SubtitleBlock && block.inCite) quoteContPadVPx else 0
-                    val citeSubBoxBottom = when {
+                    val effectiveTopGapPx = if (isCodePara) {
+                        if (isCodeRunFirst && prevBlock !is BlockNode.EmptyLineBlock) codeOuterAirPx else 0
+                    } else {
+                        spec.topGapPx
+                    }
+                    val effectiveBottomGapPx = if (isCodePara) {
+                        if (isCodeRunLast) {
+                            if (nextBlock !is BlockNode.EmptyLineBlock) codeOuterAirPx else 0
+                        } else {
+                            codeGapPx
+                        }
+                    } else {
+                        spec.bottomGapPx
+                    }
+
+                    val boxTopFirstPx = when {
+                        isCodePara -> if (isCodeRunFirst) codePadTopPx else 0
+                        block is BlockNode.SubtitleBlock && block.inCite -> quoteInnerPadVPx
+                        else -> 0
+                    }
+                    val boxTopContPx = when {
+                        isCodePara -> codePadContTopPx
+                        block is BlockNode.SubtitleBlock && block.inCite -> quoteContPadVPx
+                        else -> 0
+                    }
+                    val boxBottomLastPx = when {
+                        isCodePara -> if (isCodeRunLast) codePadBottomPx else 0
                         citeSubtitleFollowedByQuote -> (baseLineHeightPx * 0.28f).roundToInt().coerceAtLeast(proseGapPx)
                         block is BlockNode.SubtitleBlock && block.inCite -> quoteInnerPadVPx
+                        else -> 0
+                    }
+                    val boxBottomContPx = when {
+                        isCodePara -> codePadContBottomPx
+                        block is BlockNode.SubtitleBlock && block.inCite -> quoteContPadVPx
                         else -> 0
                     }
                     val effLineMult = spec.overrideLineHeightMultiplier ?: config.lineSpacingMultiplier
@@ -1447,9 +1498,9 @@ class ReflowPaginator(
                             else -> baseLineHeightPx
                         }
                         val neededForHeadingAndFollower = spec.topGapPx +
-                            citeSubBoxTop +
+                            boxTopFirstPx +
                             headingLines.sumOf { it.heightPx } +
-                            citeSubBoxBottom +
+                            boxBottomLastPx +
                             spec.bottomGapPx +
                             followerMinH
                         if (yCursor + neededForHeadingAndFollower > columnHeightPx) {
@@ -1457,12 +1508,15 @@ class ReflowPaginator(
                         }
                     }
 
-                    // Blank NBSP-only code spacer line: preserve exact text while rendering compact spacer height
+                    // Blank NBSP-only code spacer line: preserve exact text while rendering compact spacer height inside card
                     if (spec.kind == PageSliceKind.CODE_LINE && spec.styledText.text.all { it == '\u00A0' || it == ' ' }) {
-                        val blankCodeH = (baseFontPx * 0.55f).roundToInt().coerceAtLeast(8)
-                        if (yCursor > 0 && yCursor + blankCodeH > columnHeightPx) {
+                        val blankCodeH = (baseFontPx * effectiveCodeScale * 0.65f).roundToInt().coerceAtLeast(6)
+                        val tentativeBoxTop = if (yCursor == 0 && boxTopFirstPx == 0) boxTopContPx else boxTopFirstPx
+                        if (yCursor > 0 && yCursor + effectiveTopGapPx + tentativeBoxTop + blankCodeH + boxBottomLastPx > columnHeightPx) {
                             advanceColumnOrPage()
                         }
+                        val actualTopGap = if (yCursor > 0) effectiveTopGapPx else 0
+                        val actualBoxTop = if (yCursor == 0 && boxTopFirstPx == 0) boxTopContPx else boxTopFirstPx
                         currentSlices += PageElementSlice(
                             bodyIndex = 0,
                             blockIndex = blockIdx,
@@ -1474,8 +1528,12 @@ class ReflowPaginator(
                             columnIndex = currentCol,
                             yTopPx = yCursor,
                             heightPx = blankCodeH,
+                            topGapPx = actualTopGap,
+                            bottomGapPx = effectiveBottomGapPx,
+                            boxTopPadPx = actualBoxTop,
+                            boxBottomPadPx = boxBottomLastPx,
                         )
-                        yCursor += blankCodeH
+                        yCursor += actualTopGap + actualBoxTop + blankCodeH + boxBottomLastPx + effectiveBottomGapPx
                     } else {
                         val blockSp = config.fontSizeSp * spec.fontSizeScale
                         val blockIndentSp = when {
@@ -1507,12 +1565,12 @@ class ReflowPaginator(
                             hyphenation = config.hyphenation && spec.allowHyphenation,
                             firstLineIndentPx = spec.firstLineIndentPx,
                             firstLineIndentSp = blockIndentSp,
-                            topGapFirstSlicePx = spec.topGapPx,
-                            bottomGapLastSlicePx = spec.bottomGapPx,
-                            boxTopPadFirstSlicePx = citeSubBoxTop,
-                            boxTopPadContinuationPx = citeSubBoxCont,
-                            boxBottomPadLastSlicePx = citeSubBoxBottom,
-                            boxBottomPadContinuationPx = citeSubBoxCont,
+                            topGapFirstSlicePx = effectiveTopGapPx,
+                            bottomGapLastSlicePx = effectiveBottomGapPx,
+                            boxTopPadFirstSlicePx = boxTopFirstPx,
+                            boxTopPadContinuationPx = boxTopContPx,
+                            boxBottomPadLastSlicePx = boxBottomLastPx,
+                            boxBottomPadContinuationPx = boxBottomContPx,
                             depth = spec.depth,
                             isBulletItem = spec.isBulletItem,
                             inCite = spec.inCite,
@@ -1541,6 +1599,53 @@ class ReflowPaginator(
 
         if (currentSlices.isNotEmpty() || rawPages.isEmpty()) {
             rawPages += currentSlices
+        }
+
+        // Mark code-card container boundaries (`isContainerStart` / `isContainerEnd`) so multi-line
+        // listings group into a single `0/5dp` card per column and square off cleanly across page tears.
+        for (pageSlices in rawPages) {
+            var idx = 0
+            while (idx < pageSlices.size) {
+                val first = pageSlices[idx]
+                if (first.kind != PageSliceKind.CODE_LINE) {
+                    idx++
+                    continue
+                }
+                var end = idx + 1
+                while (end < pageSlices.size) {
+                    val cand = pageSlices[end]
+                    if (cand.kind != PageSliceKind.CODE_LINE || cand.columnIndex != first.columnIndex) break
+                    val candBlk = blocks.getOrNull(cand.blockIndex) as? BlockNode.ParagraphBlock
+                    val startsSeparateListing = candBlk != null &&
+                        cand.blockIndex != pageSlices[end - 1].blockIndex &&
+                        candBlk.startsNewCodeBlock &&
+                        !cand.isContinuation
+                    if (startsSeparateListing) break
+                    end++
+                }
+
+                val firstBlk = blocks.getOrNull(first.blockIndex) as? BlockNode.ParagraphBlock
+                val prevBlk = blocks.getOrNull(first.blockIndex - 1) as? BlockNode.ParagraphBlock
+                val isFirstOfRun = !first.isContinuation &&
+                    (firstBlk?.startsNewCodeBlock == true || prevBlk?.isCodeBlockLine != true)
+
+                val last = pageSlices[end - 1]
+                val nextBlk = blocks.getOrNull(last.blockIndex + 1) as? BlockNode.ParagraphBlock
+                val nextContinuesRun = nextBlk != null && nextBlk.isCodeBlockLine && !nextBlk.startsNewCodeBlock
+                val isLastOfRun = !last.continuesOnNextPage && !nextContinuesRun
+
+                for (k in idx until end) {
+                    val cur = pageSlices[k]
+                    val startFlag = k == idx && isFirstOfRun
+                    val endFlag = k == end - 1 && isLastOfRun
+                    pageSlices[k] = cur.copy(
+                        isContainerStart = startFlag,
+                        isContainerEnd = endFlag,
+                        bottomGapPx = if (k == end - 1 && !isLastOfRun) 0 else cur.bottomGapPx,
+                    )
+                }
+                idx = end
+            }
         }
 
         val prelimPages = rawPages.mapIndexed { pageIdx, slices ->
@@ -2068,6 +2173,8 @@ class ReflowPaginator(
         bulletIndentPx: Int,
         citeHorizontalInsetPx: Int,
         codeLeftInsetPx: Int,
+        codeFontScale: Float,
+        codeLineSpacingMult: Float,
         proseGapPx: Int,
         codeGapPx: Int,
         columnHeightPx: Int,
@@ -2178,7 +2285,7 @@ class ReflowPaginator(
                 TextBlockSpec(
                     styledText = block.content,
                     kind = PageSliceKind.CODE_LINE,
-                    fontSizeScale = 0.88f,
+                    fontSizeScale = codeFontScale,
                     bold = false,
                     italic = false,
                     monospace = true,
@@ -2189,6 +2296,8 @@ class ReflowPaginator(
                     extraHorizontalInsetPx = codeLeftInsetPx,
                     topGapPx = 0,
                     bottomGapPx = codeGapPx,
+                    overrideFontScale = codeFontScale,
+                    overrideLineHeightMultiplier = codeLineSpacingMult,
                 )
             } else {
                 val pub = if (pubBook != null) block.publisherStyle else null

@@ -54,7 +54,7 @@ data class PaginationConfig(
     val lang: String = "en",
 ) {
     fun configHash(): String = buildString {
-        append("v3|")
+        append("v5|")
         append(viewportWidthPx).append('x').append(viewportHeightPx)
         append('@').append((density * 100).toInt())
         append('s').append((fontScale * 100).toInt())

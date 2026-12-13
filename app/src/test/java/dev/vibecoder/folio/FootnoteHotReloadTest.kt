@@ -17,7 +17,7 @@ class FootnoteHotReloadTest {
     @Test
     fun `resolveActiveFootnote tracks latest document revision and closes if removed`() {
         val docV1 = BookDocument(
-            metadata = BookMetadata(format = BookFormat.FB3, title = "Book", lang = "ru"),
+            metadata = BookMetadata(format = BookFormat.EPUB, title = "Book", lang = "ru"),
             bodies = listOf(BookBody(blocks = listOf(BlockNode.ParagraphBlock(StyledText("Unchanged page text"))))),
             footnotes = mapOf(
                 "fn1" to FootnoteBody(

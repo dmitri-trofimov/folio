@@ -120,6 +120,8 @@ import dev.vibecoder.folio.core.domain.BookMetadata
 import dev.vibecoder.folio.core.domain.BookmarkItem
 import dev.vibecoder.folio.core.domain.CachedReaderPageData
 import dev.vibecoder.folio.core.domain.CalloutMetrics
+import dev.vibecoder.folio.core.domain.CodeBlockMetrics
+import dev.vibecoder.folio.core.domain.CodeSyntaxPaletteArgb
 import dev.vibecoder.folio.core.domain.DashSpacePair
 import dev.vibecoder.folio.core.domain.EpigraphMetrics
 import dev.vibecoder.folio.core.domain.FootnoteBody
@@ -541,6 +543,15 @@ fun ReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(26.dp)
+                                .pointerInput(showChrome, showQuickSettings) {
+                                    detectTapGestures {
+                                        if (showQuickSettings) {
+                                            showQuickSettings = false
+                                        } else {
+                                            showChrome = !showChrome
+                                        }
+                                    }
+                                }
                                 .padding(horizontal = settings.sideMarginDp.dp),
                         ) {
                             Text(
@@ -570,9 +581,7 @@ fun ReaderScreen(
                                 detectTapGestures { pos ->
                                     handleCanvasZoneTap(
                                         tapX = pos.x,
-                                        tapY = pos.y,
                                         width = size.width.toFloat(),
-                                        height = size.height.toFloat(),
                                         settings = settings,
                                         showChrome = showChrome,
                                         showQuickSettings = showQuickSettings,
@@ -599,12 +608,10 @@ fun ReaderScreen(
                             onTapFootnote = {},
                             onTapInternalLink = {},
                             onTapImage = { path, cap -> activeZoomImage = path to cap },
-                            onZoneTap = { globalX, globalY, boxW, boxH ->
+                            onZoneTap = { globalX, boxW ->
                                 handleCanvasZoneTap(
                                     tapX = globalX,
-                                    tapY = globalY,
                                     width = boxW,
-                                    height = boxH,
                                     settings = settings,
                                     showChrome = showChrome,
                                     showQuickSettings = showQuickSettings,
@@ -827,6 +834,15 @@ fun ReaderScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(26.dp)
+                            .pointerInput(showChrome, showQuickSettings) {
+                                detectTapGestures {
+                                    if (showQuickSettings) {
+                                        showQuickSettings = false
+                                    } else {
+                                        showChrome = !showChrome
+                                    }
+                                }
+                            }
                             .padding(horizontal = settings.sideMarginDp.dp),
                     ) {
                         Text(
@@ -948,7 +964,7 @@ fun ReaderScreen(
                                 horizontal = settings.sideMarginDp.dp,
                                 vertical = 8.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(showChrome, showQuickSettings) {
@@ -964,83 +980,291 @@ fun ReaderScreen(
                                 },
                         ) {
                             itemsIndexed(document.primaryBody.blocks) { blkIdx, blk ->
-                                if (blk is BlockNode.ListBlock) {
-                                    val baseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
-                                    val markerSlotPx = ListHangingMetrics.computeMarkerSlotPx(
-                                        ordered = blk.ordered,
-                                        itemCount = blk.items.size,
-                                        baseFontPx = baseFontPx,
-                                    )
-                                    val listLineHeightPx = ceil(baseFontPx * settings.lineSpacingMultiplier).roundToInt()
-                                    val itemGapPx = (listLineHeightPx * 0.30f).roundToInt().coerceAtLeast((baseFontPx * 0.32f).roundToInt())
-                                    val scrollSpacingPx = with(density) { 10.dp.toPx() }.roundToInt()
-                                    val prevBlk = document.primaryBody.blocks.getOrNull(blkIdx - 1)
-                                    val nextBlk = document.primaryBody.blocks.getOrNull(blkIdx + 1)
-                                    val listTopExtraPx = when (prevBlk) {
-                                        null,
-                                        is BlockNode.EmptyLineBlock,
-                                        is BlockNode.SectionTitleBlock,
-                                        is BlockNode.SubtitleBlock,
-                                        is BlockNode.ListBlock,
-                                        is BlockNode.EpigraphBlock,
-                                        is BlockNode.QuoteBlock,
-                                        is BlockNode.CalloutBlock,
-                                        is BlockNode.FormulaBlock,
-                                        -> 0
-                                        else -> ((listLineHeightPx * 0.55f).roundToInt() - scrollSpacingPx)
-                                            .coerceAtLeast((baseFontPx * 0.25f).roundToInt())
-                                    }
-                                    val listBottomExtraPx = when (nextBlk) {
-                                        null,
-                                        is BlockNode.EmptyLineBlock,
-                                        is BlockNode.SectionTitleBlock,
-                                        is BlockNode.SubtitleBlock,
-                                        -> 0
-                                        else -> ((listLineHeightPx * 0.65f).roundToInt() - scrollSpacingPx)
-                                            .coerceAtLeast((baseFontPx * 0.35f).roundToInt())
-                                    }
-                                    val listSlices = remember(blkIdx, blk, markerSlotPx, itemGapPx, listTopExtraPx, listBottomExtraPx) {
-                                        var running = 0
-                                        blk.items.mapIndexed { itemIdx, item ->
-                                            val marker = if (blk.ordered) "${itemIdx + 1}." else "•"
-                                            val rawPrefix = (if (itemIdx > 0) "\n" else "") + "$marker "
-                                            val prefixLen = rawPrefix.length
-                                            val fullText = rawPrefix + item.text
-                                            val shiftedSpans = item.spans.map { sp ->
-                                                sp.copy(start = sp.start + prefixLen, end = sp.end + prefixLen)
-                                            }
-                                            val slice = PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = running,
-                                                endOffset = running + fullText.length,
-                                                text = fullText,
-                                                spans = shiftedSpans,
-                                                kind = PageSliceKind.LIST,
-                                                startsParagraph = true,
-                                                listMarker = marker,
-                                                listMarkerPrefixLen = prefixLen,
-                                                listMarkerSlotPx = markerSlotPx,
-                                                listOrdered = blk.ordered,
-                                                topGapPx = if (itemIdx == 0) listTopExtraPx else 0,
-                                                bottomGapPx = if (itemIdx == blk.items.lastIndex) listBottomExtraPx else itemGapPx,
-                                            )
-                                            running += fullText.length
-                                            slice
+                                val nextScrollBlk = document.primaryBody.blocks.getOrNull(blkIdx + 1)
+                                val joinsNextCodeLineInScroll = blk is BlockNode.ParagraphBlock &&
+                                    blk.isCodeBlockLine &&
+                                    (nextScrollBlk as? BlockNode.ParagraphBlock)?.let {
+                                        it.isCodeBlockLine && !it.startsNewCodeBlock
+                                    } == true
+                                val scrollItemBottomGap = if (joinsNextCodeLineInScroll) 0.dp else 10.dp
+                                Box(modifier = Modifier.fillMaxWidth().padding(bottom = scrollItemBottomGap)) {
+                                    if (blk is BlockNode.ListBlock) {
+                                        val baseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
+                                        val markerSlotPx = ListHangingMetrics.computeMarkerSlotPx(
+                                            ordered = blk.ordered,
+                                            itemCount = blk.items.size,
+                                            baseFontPx = baseFontPx,
+                                        )
+                                        val listLineHeightPx = ceil(baseFontPx * settings.lineSpacingMultiplier).roundToInt()
+                                        val itemGapPx = (listLineHeightPx * 0.30f).roundToInt().coerceAtLeast((baseFontPx * 0.32f).roundToInt())
+                                        val scrollSpacingPx = with(density) { 10.dp.toPx() }.roundToInt()
+                                        val prevBlk = document.primaryBody.blocks.getOrNull(blkIdx - 1)
+                                        val nextBlk = document.primaryBody.blocks.getOrNull(blkIdx + 1)
+                                        val listTopExtraPx = when (prevBlk) {
+                                            null,
+                                            is BlockNode.EmptyLineBlock,
+                                            is BlockNode.SectionTitleBlock,
+                                            is BlockNode.SubtitleBlock,
+                                            is BlockNode.ListBlock,
+                                            is BlockNode.EpigraphBlock,
+                                            is BlockNode.QuoteBlock,
+                                            is BlockNode.CalloutBlock,
+                                            is BlockNode.FormulaBlock,
+                                            -> 0
+                                            else -> ((listLineHeightPx * 0.55f).roundToInt() - scrollSpacingPx)
+                                                .coerceAtLeast((baseFontPx * 0.25f).roundToInt())
                                         }
-                                    }
-                                    val blockQuotes = quotes.filter { it.startLocator.blockIndex == blkIdx }
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        listSlices.forEach { itemSlice ->
-                                            RenderPageSliceItem(
-                                                slice = itemSlice,
-                                                extractedAssets = document.extractedAssets,
+                                        val listBottomExtraPx = when (nextBlk) {
+                                            null,
+                                            is BlockNode.EmptyLineBlock,
+                                            is BlockNode.SectionTitleBlock,
+                                            is BlockNode.SubtitleBlock,
+                                            -> 0
+                                            else -> ((listLineHeightPx * 0.65f).roundToInt() - scrollSpacingPx)
+                                                .coerceAtLeast((baseFontPx * 0.35f).roundToInt())
+                                        }
+                                        val listSlices = remember(blkIdx, blk, markerSlotPx, itemGapPx, listTopExtraPx, listBottomExtraPx) {
+                                            var running = 0
+                                            blk.items.mapIndexed { itemIdx, item ->
+                                                val marker = if (blk.ordered) "${itemIdx + 1}." else "•"
+                                                val rawPrefix = (if (itemIdx > 0) "\n" else "") + "$marker "
+                                                val prefixLen = rawPrefix.length
+                                                val fullText = rawPrefix + item.text
+                                                val shiftedSpans = item.spans.map { sp ->
+                                                    sp.copy(start = sp.start + prefixLen, end = sp.end + prefixLen)
+                                                }
+                                                val slice = PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = running,
+                                                    endOffset = running + fullText.length,
+                                                    text = fullText,
+                                                    spans = shiftedSpans,
+                                                    kind = PageSliceKind.LIST,
+                                                    startsParagraph = true,
+                                                    listMarker = marker,
+                                                    listMarkerPrefixLen = prefixLen,
+                                                    listMarkerSlotPx = markerSlotPx,
+                                                    listOrdered = blk.ordered,
+                                                    topGapPx = if (itemIdx == 0) listTopExtraPx else 0,
+                                                    bottomGapPx = if (itemIdx == blk.items.lastIndex) listBottomExtraPx else itemGapPx,
+                                                )
+                                                running += fullText.length
+                                                slice
+                                            }
+                                        }
+                                        val blockQuotes = quotes.filter { it.startLocator.blockIndex == blkIdx }
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            listSlices.forEach { itemSlice ->
+                                                RenderPageSliceItem(
+                                                    slice = itemSlice,
+                                                    extractedAssets = document.extractedAssets,
+                                                    bookLang = document.metadata.lang,
+                                                    bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
+                                                    palette = palette,
+                                                    settings = settings,
+                                                    bookFontFamily = composeBookFontFamily,
+                                                    typefaceResolver = typefaceResolver,
+                                                    quotesForBlock = blockQuotes,
+                                                    onTapFootnote = { noteId ->
+                                                        if (document.footnotes.containsKey(noteId)) {
+                                                            activeFootnoteId = noteId
+                                                        }
+                                                    },
+                                                    onTapInternalLink = { targetLoc ->
+                                                        jumpToLocator(targetLoc, recordOriginForReturn = true)
+                                                    },
+                                                    onTapImage = { path, cap -> activeZoomImage = path to cap },
+                                                    onTapNonLink = {
+                                                        if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
+                                                    },
+                                                    onLongPressSlice = { localOffset ->
+                                                        val full = blk.plainText
+                                                        if (full.isNotBlank()) {
+                                                            val absOff = (itemSlice.startOffset + localOffset).coerceIn(0, full.length - 1)
+                                                            val (ws, we) = expandWordOrSentenceBounds(full, absOff)
+                                                            selectionRequest = SelectionRequest(blkIdx, full, ws, we)
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    } else if (blk is BlockNode.EpigraphBlock) {
+                                        val baseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
+                                        val epigraphSlices = remember(blkIdx, blk, baseFontPx) {
+                                            val slicesOut = mutableListOf<PageElementSlice>()
+                                            val bodySb = StringBuilder()
+                                            val bodySpans = mutableListOf<InlineSpan>()
+                                            blk.paragraphs.filter { it.text.isNotEmpty() }.forEachIndexed { idx, para ->
+                                                if (idx > 0) bodySb.append('\n')
+                                                val off = bodySb.length
+                                                bodySb.append(para.text)
+                                                para.spans.forEach { sp ->
+                                                    bodySpans += sp.copy(start = sp.start + off, end = sp.end + off)
+                                                }
+                                            }
+                                            val bodyText = bodySb.toString()
+                                            val authorStyled = blk.author?.takeIf { it.text.isNotEmpty() }
+                                            val topGapPx = (baseFontPx * EpigraphMetrics.TOP_GAP_EM).roundToInt()
+                                            val bottomGapPx = (baseFontPx * EpigraphMetrics.BOTTOM_GAP_EM).roundToInt()
+                                            if (bodyText.isNotEmpty()) {
+                                                slicesOut += PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = bodyText.length,
+                                                    text = bodyText,
+                                                    spans = bodySpans,
+                                                    kind = PageSliceKind.EPIGRAPH,
+                                                    indentFirstLine = false,
+                                                    topGapPx = topGapPx,
+                                                    bottomGapPx = if (authorStyled != null) {
+                                                        (baseFontPx * EpigraphMetrics.GAP_BEFORE_AUTHOR_EM).roundToInt()
+                                                    } else {
+                                                        bottomGapPx
+                                                    },
+                                                )
+                                            }
+                                            if (authorStyled != null) {
+                                                val hasLeadingNewline = bodyText.isNotEmpty()
+                                                val authorText = if (hasLeadingNewline) "\n" + authorStyled.text else authorStyled.text
+                                                val authorSpans = if (hasLeadingNewline) {
+                                                    authorStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                                                } else {
+                                                    authorStyled.spans
+                                                }
+                                                val baseOff = if (hasLeadingNewline) bodyText.length else 0
+                                                slicesOut += PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = baseOff,
+                                                    endOffset = baseOff + authorText.length,
+                                                    text = authorText,
+                                                    spans = authorSpans,
+                                                    kind = PageSliceKind.EPIGRAPH_AUTHOR,
+                                                    indentFirstLine = false,
+                                                    topGapPx = if (bodyText.isEmpty()) topGapPx else 0,
+                                                    bottomGapPx = bottomGapPx,
+                                                )
+                                            }
+                                            slicesOut
+                                        }
+                                        val blockQuotes = quotes.filter { it.startLocator.blockIndex == blkIdx }
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            epigraphSlices.forEach { epSlice ->
+                                                RenderPageSliceItem(
+                                                    slice = epSlice,
+                                                    extractedAssets = document.extractedAssets,
+                                                    bookLang = document.metadata.lang,
+                                                    bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
+                                                    palette = palette,
+                                                    settings = settings,
+                                                    bookFontFamily = composeBookFontFamily,
+                                                    typefaceResolver = typefaceResolver,
+                                                    quotesForBlock = blockQuotes,
+                                                    onTapFootnote = { noteId ->
+                                                        if (document.footnotes.containsKey(noteId)) {
+                                                            activeFootnoteId = noteId
+                                                        }
+                                                    },
+                                                    onTapInternalLink = { targetLoc ->
+                                                        jumpToLocator(targetLoc, recordOriginForReturn = true)
+                                                    },
+                                                    onTapImage = { path, cap -> activeZoomImage = path to cap },
+                                                    onTapNonLink = {
+                                                        if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
+                                                    },
+                                                    onLongPressSlice = { localOffset ->
+                                                        val full = blk.plainText
+                                                        if (full.isNotBlank()) {
+                                                            val absOff = (epSlice.startOffset + localOffset).coerceIn(0, full.length - 1)
+                                                            val (ws, we) = expandWordOrSentenceBounds(full, absOff)
+                                                            selectionRequest = SelectionRequest(blkIdx, full, ws, we)
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    } else if (blk is BlockNode.CalloutBlock) {
+                                        val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
+                                        val bodyFontPx = with(density) { (settings.fontSizeSp * CalloutMetrics.BODY_FONT_SCALE).sp.toPx() }
+                                        val effBodyMult = (if (pubBook != null) blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier else null)
+                                            ?: settings.lineSpacingMultiplier
+                                        val bodyLineH = ceil(bodyFontPx * effBodyMult).roundToInt().coerceAtLeast(12)
+                                        val bodyParaGapPx = (bodyLineH * 0.26f).roundToInt().coerceAtLeast((4f * density.density).roundToInt())
+                                        val padTopPx = CalloutMetrics.padTopPx(density.density)
+                                        val padBottomPx = CalloutMetrics.padBottomPx(density.density)
+                                        val kickerGapPx = CalloutMetrics.kickerBottomGapPx(density.density)
+                                        val bodyOverrideFont = if (pubBook != null) blk.publisherStyle?.fontFamily ?: pubBook.defaultBodyFontFamily else null
+
+                                        val calloutSlices = remember(
+                                            blkIdx,
+                                            blk,
+                                            bodyParaGapPx,
+                                            padTopPx,
+                                            padBottomPx,
+                                            kickerGapPx,
+                                            bodyOverrideFont,
+                                            pubBook,
+                                        ) {
+                                            val out = mutableListOf<PageElementSlice>()
+                                            val kickerStyled = blk.kicker?.takeIf { it.text.isNotEmpty() }
+                                            val bodyParas = blk.paragraphs.filter { it.text.isNotEmpty() }
+                                            var running = 0
+                                            if (kickerStyled != null) {
+                                                out += PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = kickerStyled.text.length,
+                                                    text = kickerStyled.text,
+                                                    spans = kickerStyled.spans,
+                                                    kind = PageSliceKind.CALLOUT_KICKER,
+                                                    isContainerStart = true,
+                                                    isContainerEnd = bodyParas.isEmpty(),
+                                                    boxTopPadPx = padTopPx,
+                                                    boxBottomPadPx = if (bodyParas.isEmpty()) padBottomPx else kickerGapPx,
+                                                    overrideFontFamily = CalloutMetrics.KICKER_FONT_FAMILY,
+                                                    overrideAlign = BlockTextAlignment.LEFT,
+                                                )
+                                                running += kickerStyled.text.length
+                                            }
+                                            bodyParas.forEachIndexed { pIdx, para ->
+                                                val hasLeadingNl = kickerStyled != null || pIdx > 0
+                                                val fullText = if (hasLeadingNl) "\n" + para.text else para.text
+                                                val shifted = if (hasLeadingNl) {
+                                                    para.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
+                                                } else {
+                                                    para.spans
+                                                }
+                                                val isVeryFirst = kickerStyled == null && pIdx == 0
+                                                val isVeryLast = pIdx == bodyParas.lastIndex
+                                                out += PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = running,
+                                                    endOffset = running + fullText.length,
+                                                    text = fullText,
+                                                    spans = shifted,
+                                                    kind = PageSliceKind.CALLOUT_BODY,
+                                                    isContainerStart = isVeryFirst,
+                                                    isContainerEnd = isVeryLast,
+                                                    boxTopPadPx = if (isVeryFirst) padTopPx else 0,
+                                                    boxBottomPadPx = if (isVeryLast) padBottomPx else bodyParaGapPx,
+                                                    overrideFontFamily = bodyOverrideFont,
+                                                    overrideLineHeightMultiplier = if (pubBook != null) {
+                                                        blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
+                                                    } else {
+                                                        null
+                                                    },
+                                                )
+                                                running += fullText.length
+                                            }
+                                            out
+                                        }
+                                        if (calloutSlices.isNotEmpty()) {
+                                            RenderCalloutCardGroup(
+                                                slices = calloutSlices,
                                                 bookLang = document.metadata.lang,
-                                                bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                                 palette = palette,
                                                 settings = settings,
-                                                bookFontFamily = composeBookFontFamily,
                                                 typefaceResolver = typefaceResolver,
-                                                quotesForBlock = blockQuotes,
+                                                quotesForBlock = quotes.filter { it.startLocator.blockIndex == blkIdx },
                                                 onTapFootnote = { noteId ->
                                                     if (document.footnotes.containsKey(noteId)) {
                                                         activeFootnoteId = noteId
@@ -1049,92 +1273,78 @@ fun ReaderScreen(
                                                 onTapInternalLink = { targetLoc ->
                                                     jumpToLocator(targetLoc, recordOriginForReturn = true)
                                                 },
-                                                onTapImage = { path, cap -> activeZoomImage = path to cap },
                                                 onTapNonLink = {
                                                     if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
                                                 },
-                                                onLongPressSlice = { localOffset ->
+                                                onLongPressSlice = { slice, localOffset ->
                                                     val full = blk.plainText
                                                     if (full.isNotBlank()) {
-                                                        val absOff = (itemSlice.startOffset + localOffset).coerceIn(0, full.length - 1)
+                                                        val absOff = (slice.startOffset + localOffset).coerceIn(0, full.length - 1)
                                                         val (ws, we) = expandWordOrSentenceBounds(full, absOff)
                                                         selectionRequest = SelectionRequest(blkIdx, full, ws, we)
                                                     }
                                                 },
                                             )
                                         }
-                                    }
-                                } else if (blk is BlockNode.EpigraphBlock) {
-                                    val baseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
-                                    val epigraphSlices = remember(blkIdx, blk, baseFontPx) {
-                                        val slicesOut = mutableListOf<PageElementSlice>()
-                                        val bodySb = StringBuilder()
-                                        val bodySpans = mutableListOf<InlineSpan>()
-                                        blk.paragraphs.filter { it.text.isNotEmpty() }.forEachIndexed { idx, para ->
-                                            if (idx > 0) bodySb.append('\n')
-                                            val off = bodySb.length
-                                            bodySb.append(para.text)
-                                            para.spans.forEach { sp ->
-                                                bodySpans += sp.copy(start = sp.start + off, end = sp.end + off)
-                                            }
-                                        }
-                                        val bodyText = bodySb.toString()
-                                        val authorStyled = blk.author?.takeIf { it.text.isNotEmpty() }
-                                        val topGapPx = (baseFontPx * EpigraphMetrics.TOP_GAP_EM).roundToInt()
-                                        val bottomGapPx = (baseFontPx * EpigraphMetrics.BOTTOM_GAP_EM).roundToInt()
-                                        if (bodyText.isNotEmpty()) {
-                                            slicesOut += PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = bodyText.length,
-                                                text = bodyText,
-                                                spans = bodySpans,
-                                                kind = PageSliceKind.EPIGRAPH,
-                                                indentFirstLine = false,
-                                                topGapPx = topGapPx,
-                                                bottomGapPx = if (authorStyled != null) {
-                                                    (baseFontPx * EpigraphMetrics.GAP_BEFORE_AUTHOR_EM).roundToInt()
+                                    } else if (blk is BlockNode.FormulaBlock) {
+                                        val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
+                                        val formulaFontPx = with(density) { (settings.fontSizeSp * FormulaMetrics.FONT_SIZE_SCALE).sp.toPx() }
+                                        val rawMult = (if (pubBook != null) blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier else null)
+                                            ?: settings.lineSpacingMultiplier
+                                        val effFormulaMult = FormulaMetrics.effectiveLineSpacing(rawMult)
+                                        val formulaLineH = ceil(formulaFontPx * effFormulaMult).roundToInt().coerceAtLeast(12)
+                                        val formulaParaGapPx = (formulaLineH * 0.22f).roundToInt().coerceAtLeast((4f * density.density).roundToInt())
+                                        val padTopPx = FormulaMetrics.padTopPx(density.density)
+                                        val padBottomPx = FormulaMetrics.padBottomPx(density.density)
+                                        val formulaOverrideFont = if (pubBook != null) blk.publisherStyle?.fontFamily ?: pubBook.defaultBodyFontFamily else null
+
+                                        val formulaSlices = remember(
+                                            blkIdx,
+                                            blk,
+                                            formulaParaGapPx,
+                                            padTopPx,
+                                            padBottomPx,
+                                            formulaOverrideFont,
+                                            effFormulaMult,
+                                        ) {
+                                            val out = mutableListOf<PageElementSlice>()
+                                            val paras = blk.paragraphs.filter { it.text.isNotEmpty() }
+                                            var running = 0
+                                            paras.forEachIndexed { pIdx, para ->
+                                                val hasLeadingNl = pIdx > 0
+                                                val fullText = if (hasLeadingNl) "\n" + para.text else para.text
+                                                val shifted = if (hasLeadingNl) {
+                                                    para.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
                                                 } else {
-                                                    bottomGapPx
-                                                },
-                                            )
-                                        }
-                                        if (authorStyled != null) {
-                                            val hasLeadingNewline = bodyText.isNotEmpty()
-                                            val authorText = if (hasLeadingNewline) "\n" + authorStyled.text else authorStyled.text
-                                            val authorSpans = if (hasLeadingNewline) {
-                                                authorStyled.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
-                                            } else {
-                                                authorStyled.spans
+                                                    para.spans
+                                                }
+                                                out += PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = running,
+                                                    endOffset = running + fullText.length,
+                                                    text = fullText,
+                                                    spans = shifted,
+                                                    kind = PageSliceKind.FORMULA,
+                                                    isContainerStart = pIdx == 0,
+                                                    isContainerEnd = pIdx == paras.lastIndex,
+                                                    boxTopPadPx = if (pIdx == 0) padTopPx else 0,
+                                                    boxBottomPadPx = if (pIdx == paras.lastIndex) padBottomPx else formulaParaGapPx,
+                                                    overrideFontFamily = formulaOverrideFont,
+                                                    overrideAlign = BlockTextAlignment.LEFT,
+                                                    overrideLineHeightMultiplier = effFormulaMult,
+                                                )
+                                                running += fullText.length
                                             }
-                                            val baseOff = if (hasLeadingNewline) bodyText.length else 0
-                                            slicesOut += PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = baseOff,
-                                                endOffset = baseOff + authorText.length,
-                                                text = authorText,
-                                                spans = authorSpans,
-                                                kind = PageSliceKind.EPIGRAPH_AUTHOR,
-                                                indentFirstLine = false,
-                                                topGapPx = if (bodyText.isEmpty()) topGapPx else 0,
-                                                bottomGapPx = bottomGapPx,
-                                            )
+                                            out
                                         }
-                                        slicesOut
-                                    }
-                                    val blockQuotes = quotes.filter { it.startLocator.blockIndex == blkIdx }
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        epigraphSlices.forEach { epSlice ->
-                                            RenderPageSliceItem(
-                                                slice = epSlice,
-                                                extractedAssets = document.extractedAssets,
+                                        if (formulaSlices.isNotEmpty()) {
+                                            RenderFormulaBlockGroup(
+                                                slices = formulaSlices,
                                                 bookLang = document.metadata.lang,
-                                                bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                                 palette = palette,
                                                 settings = settings,
-                                                bookFontFamily = composeBookFontFamily,
                                                 typefaceResolver = typefaceResolver,
-                                                quotesForBlock = blockQuotes,
+                                                quotesForBlock = quotes.filter { it.startLocator.blockIndex == blkIdx },
                                                 onTapFootnote = { noteId ->
                                                     if (document.footnotes.containsKey(noteId)) {
                                                         activeFootnoteId = noteId
@@ -1143,104 +1353,219 @@ fun ReaderScreen(
                                                 onTapInternalLink = { targetLoc ->
                                                     jumpToLocator(targetLoc, recordOriginForReturn = true)
                                                 },
-                                                onTapImage = { path, cap -> activeZoomImage = path to cap },
                                                 onTapNonLink = {
                                                     if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
                                                 },
-                                                onLongPressSlice = { localOffset ->
+                                                onLongPressSlice = { slice, localOffset ->
                                                     val full = blk.plainText
                                                     if (full.isNotBlank()) {
-                                                        val absOff = (epSlice.startOffset + localOffset).coerceIn(0, full.length - 1)
+                                                        val absOff = (slice.startOffset + localOffset).coerceIn(0, full.length - 1)
                                                         val (ws, we) = expandWordOrSentenceBounds(full, absOff)
                                                         selectionRequest = SelectionRequest(blkIdx, full, ws, we)
                                                     }
                                                 },
                                             )
                                         }
-                                    }
-                                } else if (blk is BlockNode.CalloutBlock) {
-                                    val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
-                                    val bodyFontPx = with(density) { (settings.fontSizeSp * CalloutMetrics.BODY_FONT_SCALE).sp.toPx() }
-                                    val effBodyMult = (if (pubBook != null) blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier else null)
-                                        ?: settings.lineSpacingMultiplier
-                                    val bodyLineH = ceil(bodyFontPx * effBodyMult).roundToInt().coerceAtLeast(12)
-                                    val bodyParaGapPx = (bodyLineH * 0.26f).roundToInt().coerceAtLeast((4f * density.density).roundToInt())
-                                    val padTopPx = CalloutMetrics.padTopPx(density.density)
-                                    val padBottomPx = CalloutMetrics.padBottomPx(density.density)
-                                    val kickerGapPx = CalloutMetrics.kickerBottomGapPx(density.density)
-                                    val bodyOverrideFont = if (pubBook != null) blk.publisherStyle?.fontFamily ?: pubBook.defaultBodyFontFamily else null
-
-                                    val calloutSlices = remember(
-                                        blkIdx,
-                                        blk,
-                                        bodyParaGapPx,
-                                        padTopPx,
-                                        padBottomPx,
-                                        kickerGapPx,
-                                        bodyOverrideFont,
-                                        pubBook,
-                                    ) {
-                                        val out = mutableListOf<PageElementSlice>()
-                                        val kickerStyled = blk.kicker?.takeIf { it.text.isNotEmpty() }
-                                        val bodyParas = blk.paragraphs.filter { it.text.isNotEmpty() }
-                                        var running = 0
-                                        if (kickerStyled != null) {
-                                            out += PageElementSlice(
+                                    } else {
+                                        val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
+                                        val isStandaloneScrollImage = remember(
+                                            blkIdx,
+                                            blk,
+                                            document.primaryBody.blocks,
+                                            document.metadata.coverAssetId,
+                                        ) {
+                                            isStandalonePageImageBlock(
+                                                blocks = document.primaryBody.blocks,
                                                 blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = kickerStyled.text.length,
-                                                text = kickerStyled.text,
-                                                spans = kickerStyled.spans,
-                                                kind = PageSliceKind.CALLOUT_KICKER,
-                                                isContainerStart = true,
-                                                isContainerEnd = bodyParas.isEmpty(),
-                                                boxTopPadPx = padTopPx,
-                                                boxBottomPadPx = if (bodyParas.isEmpty()) padBottomPx else kickerGapPx,
-                                                overrideFontFamily = CalloutMetrics.KICKER_FONT_FAMILY,
-                                                overrideAlign = BlockTextAlignment.LEFT,
+                                                coverAssetId = document.metadata.coverAssetId,
                                             )
-                                            running += kickerStyled.text.length
                                         }
-                                        bodyParas.forEachIndexed { pIdx, para ->
-                                            val hasLeadingNl = kickerStyled != null || pIdx > 0
-                                            val fullText = if (hasLeadingNl) "\n" + para.text else para.text
-                                            val shifted = if (hasLeadingNl) {
-                                                para.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
-                                            } else {
-                                                para.spans
+                                        val pseudoSlice = remember(blkIdx, blk, pubBook) {
+                                            when (blk) {
+                                                is BlockNode.ImageBlock -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = blk.plainText.length,
+                                                    text = blk.plainText,
+                                                    kind = PageSliceKind.IMAGE,
+                                                    imageId = blk.imageId,
+                                                    imageCaption = blk.caption,
+                                                )
+                                                is BlockNode.TableBlock -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = blk.plainText.length,
+                                                    text = blk.plainText,
+                                                    kind = PageSliceKind.TABLE,
+                                                    tableRows = blk.rows,
+                                                )
+                                                is BlockNode.EmptyLineBlock -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = 0,
+                                                    text = "",
+                                                    kind = PageSliceKind.EMPTY_LINE,
+                                                )
+                                                is BlockNode.SectionTitleBlock -> {
+                                                    val ps = if (pubBook != null) blk.publisherStyle else null
+                                                    PageElementSlice(
+                                                        blockIndex = blkIdx,
+                                                        startOffset = 0,
+                                                        endOffset = blk.plainText.length,
+                                                        text = blk.content.text,
+                                                        spans = blk.content.spans,
+                                                        kind = PageSliceKind.SECTION_TITLE,
+                                                        depth = blk.depth,
+                                                        overrideFontFamily = if (pubBook != null) {
+                                                            ps?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
+                                                        } else {
+                                                            null
+                                                        },
+                                                        overrideAlign = ps?.textAlign ?: BlockTextAlignment.DEFAULT,
+                                                        overrideFontScale = ps?.fontScale,
+                                                        overrideLineHeightMultiplier = if (pubBook != null) {
+                                                            ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                }
+                                                is BlockNode.SubtitleBlock -> {
+                                                    val ps = if (pubBook != null) blk.publisherStyle else null
+                                                    PageElementSlice(
+                                                        blockIndex = blkIdx,
+                                                        startOffset = 0,
+                                                        endOffset = blk.plainText.length,
+                                                        text = blk.content.text,
+                                                        spans = blk.content.spans,
+                                                        kind = PageSliceKind.SUBTITLE,
+                                                        inCite = blk.inCite,
+                                                        boxTopPadPx = if (blk.inCite) QuoteCalloutMetrics.innerPadVPx(density.density) else 0,
+                                                        boxBottomPadPx = if (blk.inCite) QuoteCalloutMetrics.innerPadVPx(density.density) else 0,
+                                                        overrideFontFamily = if (pubBook != null) {
+                                                            ps?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
+                                                        } else {
+                                                            null
+                                                        },
+                                                        overrideAlign = ps?.textAlign ?: BlockTextAlignment.DEFAULT,
+                                                        overrideFontScale = ps?.fontScale,
+                                                        overrideLineHeightMultiplier = if (pubBook != null) {
+                                                            ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                }
+                                                is BlockNode.ParagraphBlock -> {
+                                                    val ps = if (pubBook != null && !blk.isCodeBlockLine) blk.publisherStyle else null
+                                                    val effAlign = if (pubBook != null && !blk.isCodeBlockLine) {
+                                                        ps?.textAlign?.takeIf { it != BlockTextAlignment.DEFAULT } ?: pubBook.defaultTextAlign
+                                                    } else {
+                                                        BlockTextAlignment.DEFAULT
+                                                    }
+                                                    val prevPara = document.primaryBody.blocks.getOrNull(blkIdx - 1) as? BlockNode.ParagraphBlock
+                                                    val nextPara = document.primaryBody.blocks.getOrNull(blkIdx + 1) as? BlockNode.ParagraphBlock
+                                                    val isCodeFirstInScroll = blk.isCodeBlockLine && (blk.startsNewCodeBlock || prevPara?.isCodeBlockLine != true)
+                                                    val isCodeLastInScroll = blk.isCodeBlockLine && (nextPara == null || !nextPara.isCodeBlockLine || nextPara.startsNewCodeBlock)
+                                                    val scrollBaseFontPx = with(density) { settings.fontSizeSp.sp.toPx() }
+                                                    val scrollCodeInnerW = (
+                                                        with(density) { scrollContentWidthDp.toPx() }.roundToInt() -
+                                                            CodeBlockMetrics.horizontalInsetPx(density.density)
+                                                        ).coerceAtLeast(80)
+                                                    val scrollCodeScale = CodeBlockMetrics.resolveEffectiveFontScale(scrollBaseFontPx, scrollCodeInnerW)
+                                                    val scrollCodeLineMult = CodeBlockMetrics.resolveEffectiveLineSpacing(settings.lineSpacingMultiplier)
+                                                    val codeInterGapPx = if (blk.isCodeBlockLine && !isCodeLastInScroll) {
+                                                        (scrollBaseFontPx * scrollCodeScale * 0.05f).roundToInt().coerceAtLeast(1)
+                                                    } else {
+                                                        0
+                                                    }
+                                                    PageElementSlice(
+                                                        blockIndex = blkIdx,
+                                                        startOffset = 0,
+                                                        endOffset = blk.content.text.length,
+                                                        text = blk.content.text,
+                                                        spans = blk.content.spans,
+                                                        kind = if (blk.isCodeBlockLine) PageSliceKind.CODE_LINE else PageSliceKind.PARAGRAPH,
+                                                        indentFirstLine = blk.indentFirstLine,
+                                                        isBulletItem = blk.isBulletItem,
+                                                        isContainerStart = if (blk.isCodeBlockLine) isCodeFirstInScroll else true,
+                                                        isContainerEnd = if (blk.isCodeBlockLine) isCodeLastInScroll else true,
+                                                        boxTopPadPx = if (blk.isCodeBlockLine && isCodeFirstInScroll) CodeBlockMetrics.padTopPx(density.density) else 0,
+                                                        boxBottomPadPx = if (blk.isCodeBlockLine) {
+                                                            if (isCodeLastInScroll) CodeBlockMetrics.padBottomPx(density.density) else codeInterGapPx
+                                                        } else {
+                                                            0
+                                                        },
+                                                        overrideFontFamily = if (pubBook != null && !blk.isCodeBlockLine) {
+                                                            ps?.fontFamily ?: pubBook.defaultBodyFontFamily
+                                                        } else {
+                                                            null
+                                                        },
+                                                        overrideAlign = effAlign,
+                                                        overrideFontScale = if (blk.isCodeBlockLine) scrollCodeScale else ps?.fontScale,
+                                                        overrideLineHeightMultiplier = if (blk.isCodeBlockLine) {
+                                                            scrollCodeLineMult
+                                                        } else if (pubBook != null) {
+                                                            ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
+                                                        } else {
+                                                            null
+                                                        },
+                                                        overrideFirstLineIndentEm = if (pubBook != null && !blk.isCodeBlockLine) {
+                                                            ps?.firstLineIndentEm ?: pubBook.defaultFirstLineIndentEm
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                }
+                                                is BlockNode.EpigraphBlock -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = blk.plainText.length,
+                                                    text = blk.plainText,
+                                                    kind = PageSliceKind.EPIGRAPH,
+                                                    indentFirstLine = true,
+                                                    overrideFontFamily = pubBook?.defaultBodyFontFamily,
+                                                    overrideLineHeightMultiplier = pubBook?.defaultLineHeightMultiplier,
+                                                )
+                                                is BlockNode.PoemBlock -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = blk.plainText.length,
+                                                    text = blk.plainText,
+                                                    kind = PageSliceKind.POEM,
+                                                    overrideFontFamily = pubBook?.defaultBodyFontFamily,
+                                                )
+                                                else -> PageElementSlice(
+                                                    blockIndex = blkIdx,
+                                                    startOffset = 0,
+                                                    endOffset = blk.plainText.length,
+                                                    text = blk.plainText,
+                                                    kind = PageSliceKind.QUOTE,
+                                                    indentFirstLine = false,
+                                                    inCite = true,
+                                                    boxTopPadPx = QuoteCalloutMetrics.innerPadVPx(density.density),
+                                                    boxBottomPadPx = QuoteCalloutMetrics.innerPadVPx(density.density),
+                                                    overrideFontFamily = pubBook?.defaultBodyFontFamily,
+                                                    overrideLineHeightMultiplier = pubBook?.defaultLineHeightMultiplier,
+                                                )
                                             }
-                                            val isVeryFirst = kickerStyled == null && pIdx == 0
-                                            val isVeryLast = pIdx == bodyParas.lastIndex
-                                            out += PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = running,
-                                                endOffset = running + fullText.length,
-                                                text = fullText,
-                                                spans = shifted,
-                                                kind = PageSliceKind.CALLOUT_BODY,
-                                                isContainerStart = isVeryFirst,
-                                                isContainerEnd = isVeryLast,
-                                                boxTopPadPx = if (isVeryFirst) padTopPx else 0,
-                                                boxBottomPadPx = if (isVeryLast) padBottomPx else bodyParaGapPx,
-                                                overrideFontFamily = bodyOverrideFont,
-                                                overrideLineHeightMultiplier = if (pubBook != null) {
-                                                    blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
-                                                } else {
-                                                    null
-                                                },
-                                            )
-                                            running += fullText.length
                                         }
-                                        out
-                                    }
-                                    if (calloutSlices.isNotEmpty()) {
-                                        RenderCalloutCardGroup(
-                                            slices = calloutSlices,
+                                        RenderPageSliceItem(
+                                            slice = pseudoSlice,
+                                            extractedAssets = document.extractedAssets,
                                             bookLang = document.metadata.lang,
+                                            bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
                                             palette = palette,
                                             settings = settings,
+                                            bookFontFamily = composeBookFontFamily,
                                             typefaceResolver = typefaceResolver,
                                             quotesForBlock = quotes.filter { it.startLocator.blockIndex == blkIdx },
+                                            scrollContentWidthDp = scrollContentWidthDp,
+                                            scrollImageMaxHeightDp = if (isStandaloneScrollImage) {
+                                                standaloneScrollMaxHeightDp
+                                            } else {
+                                                inlineScrollMaxHeightDp
+                                            },
                                             onTapFootnote = { noteId ->
                                                 if (document.footnotes.containsKey(noteId)) {
                                                     activeFootnoteId = noteId
@@ -1249,293 +1574,19 @@ fun ReaderScreen(
                                             onTapInternalLink = { targetLoc ->
                                                 jumpToLocator(targetLoc, recordOriginForReturn = true)
                                             },
+                                            onTapImage = { path, cap -> activeZoomImage = path to cap },
                                             onTapNonLink = {
                                                 if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
                                             },
-                                            onLongPressSlice = { slice, localOffset ->
+                                            onLongPressSlice = { localOffset ->
                                                 val full = blk.plainText
                                                 if (full.isNotBlank()) {
-                                                    val absOff = (slice.startOffset + localOffset).coerceIn(0, full.length - 1)
-                                                    val (ws, we) = expandWordOrSentenceBounds(full, absOff)
+                                                    val (ws, we) = expandWordOrSentenceBounds(full, localOffset)
                                                     selectionRequest = SelectionRequest(blkIdx, full, ws, we)
                                                 }
                                             },
                                         )
                                     }
-                                } else if (blk is BlockNode.FormulaBlock) {
-                                    val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
-                                    val formulaFontPx = with(density) { (settings.fontSizeSp * FormulaMetrics.FONT_SIZE_SCALE).sp.toPx() }
-                                    val rawMult = (if (pubBook != null) blk.publisherStyle?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier else null)
-                                        ?: settings.lineSpacingMultiplier
-                                    val effFormulaMult = FormulaMetrics.effectiveLineSpacing(rawMult)
-                                    val formulaLineH = ceil(formulaFontPx * effFormulaMult).roundToInt().coerceAtLeast(12)
-                                    val formulaParaGapPx = (formulaLineH * 0.22f).roundToInt().coerceAtLeast((4f * density.density).roundToInt())
-                                    val padTopPx = FormulaMetrics.padTopPx(density.density)
-                                    val padBottomPx = FormulaMetrics.padBottomPx(density.density)
-                                    val formulaOverrideFont = if (pubBook != null) blk.publisherStyle?.fontFamily ?: pubBook.defaultBodyFontFamily else null
-
-                                    val formulaSlices = remember(
-                                        blkIdx,
-                                        blk,
-                                        formulaParaGapPx,
-                                        padTopPx,
-                                        padBottomPx,
-                                        formulaOverrideFont,
-                                        effFormulaMult,
-                                    ) {
-                                        val out = mutableListOf<PageElementSlice>()
-                                        val paras = blk.paragraphs.filter { it.text.isNotEmpty() }
-                                        var running = 0
-                                        paras.forEachIndexed { pIdx, para ->
-                                            val hasLeadingNl = pIdx > 0
-                                            val fullText = if (hasLeadingNl) "\n" + para.text else para.text
-                                            val shifted = if (hasLeadingNl) {
-                                                para.spans.map { it.copy(start = it.start + 1, end = it.end + 1) }
-                                            } else {
-                                                para.spans
-                                            }
-                                            out += PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = running,
-                                                endOffset = running + fullText.length,
-                                                text = fullText,
-                                                spans = shifted,
-                                                kind = PageSliceKind.FORMULA,
-                                                isContainerStart = pIdx == 0,
-                                                isContainerEnd = pIdx == paras.lastIndex,
-                                                boxTopPadPx = if (pIdx == 0) padTopPx else 0,
-                                                boxBottomPadPx = if (pIdx == paras.lastIndex) padBottomPx else formulaParaGapPx,
-                                                overrideFontFamily = formulaOverrideFont,
-                                                overrideAlign = BlockTextAlignment.LEFT,
-                                                overrideLineHeightMultiplier = effFormulaMult,
-                                            )
-                                            running += fullText.length
-                                        }
-                                        out
-                                    }
-                                    if (formulaSlices.isNotEmpty()) {
-                                        RenderFormulaBlockGroup(
-                                            slices = formulaSlices,
-                                            bookLang = document.metadata.lang,
-                                            palette = palette,
-                                            settings = settings,
-                                            typefaceResolver = typefaceResolver,
-                                            quotesForBlock = quotes.filter { it.startLocator.blockIndex == blkIdx },
-                                            onTapFootnote = { noteId ->
-                                                if (document.footnotes.containsKey(noteId)) {
-                                                    activeFootnoteId = noteId
-                                                }
-                                            },
-                                            onTapInternalLink = { targetLoc ->
-                                                jumpToLocator(targetLoc, recordOriginForReturn = true)
-                                            },
-                                            onTapNonLink = {
-                                                if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
-                                            },
-                                            onLongPressSlice = { slice, localOffset ->
-                                                val full = blk.plainText
-                                                if (full.isNotBlank()) {
-                                                    val absOff = (slice.startOffset + localOffset).coerceIn(0, full.length - 1)
-                                                    val (ws, we) = expandWordOrSentenceBounds(full, absOff)
-                                                    selectionRequest = SelectionRequest(blkIdx, full, ws, we)
-                                                }
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    val pubBook = if (settings.usePublisherTypography) document.publisherStyle else null
-                                    val isStandaloneScrollImage = remember(
-                                        blkIdx,
-                                        blk,
-                                        document.primaryBody.blocks,
-                                        document.metadata.coverAssetId,
-                                    ) {
-                                        isStandalonePageImageBlock(
-                                            blocks = document.primaryBody.blocks,
-                                            blockIndex = blkIdx,
-                                            coverAssetId = document.metadata.coverAssetId,
-                                        )
-                                    }
-                                    val pseudoSlice = remember(blkIdx, blk, pubBook) {
-                                        when (blk) {
-                                            is BlockNode.ImageBlock -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = blk.plainText.length,
-                                                text = blk.plainText,
-                                                kind = PageSliceKind.IMAGE,
-                                                imageId = blk.imageId,
-                                                imageCaption = blk.caption,
-                                            )
-                                            is BlockNode.TableBlock -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = blk.plainText.length,
-                                                text = blk.plainText,
-                                                kind = PageSliceKind.TABLE,
-                                                tableRows = blk.rows,
-                                            )
-                                            is BlockNode.EmptyLineBlock -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = 0,
-                                                text = "",
-                                                kind = PageSliceKind.EMPTY_LINE,
-                                            )
-                                            is BlockNode.SectionTitleBlock -> {
-                                                val ps = if (pubBook != null) blk.publisherStyle else null
-                                                PageElementSlice(
-                                                    blockIndex = blkIdx,
-                                                    startOffset = 0,
-                                                    endOffset = blk.plainText.length,
-                                                    text = blk.content.text,
-                                                    spans = blk.content.spans,
-                                                    kind = PageSliceKind.SECTION_TITLE,
-                                                    depth = blk.depth,
-                                                    overrideFontFamily = if (pubBook != null) {
-                                                        ps?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
-                                                    } else {
-                                                        null
-                                                    },
-                                                    overrideAlign = ps?.textAlign ?: BlockTextAlignment.DEFAULT,
-                                                    overrideFontScale = ps?.fontScale,
-                                                    overrideLineHeightMultiplier = if (pubBook != null) {
-                                                        ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
-                                                    } else {
-                                                        null
-                                                    },
-                                                )
-                                            }
-                                            is BlockNode.SubtitleBlock -> {
-                                                val ps = if (pubBook != null) blk.publisherStyle else null
-                                                PageElementSlice(
-                                                    blockIndex = blkIdx,
-                                                    startOffset = 0,
-                                                    endOffset = blk.plainText.length,
-                                                    text = blk.content.text,
-                                                    spans = blk.content.spans,
-                                                    kind = PageSliceKind.SUBTITLE,
-                                                    inCite = blk.inCite,
-                                                    boxTopPadPx = if (blk.inCite) QuoteCalloutMetrics.innerPadVPx(density.density) else 0,
-                                                    boxBottomPadPx = if (blk.inCite) QuoteCalloutMetrics.innerPadVPx(density.density) else 0,
-                                                    overrideFontFamily = if (pubBook != null) {
-                                                        ps?.fontFamily ?: pubBook.defaultHeadingFontFamily ?: pubBook.defaultBodyFontFamily
-                                                    } else {
-                                                        null
-                                                    },
-                                                    overrideAlign = ps?.textAlign ?: BlockTextAlignment.DEFAULT,
-                                                    overrideFontScale = ps?.fontScale,
-                                                    overrideLineHeightMultiplier = if (pubBook != null) {
-                                                        ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
-                                                    } else {
-                                                        null
-                                                    },
-                                                )
-                                            }
-                                            is BlockNode.ParagraphBlock -> {
-                                                val ps = if (pubBook != null && !blk.isCodeBlockLine) blk.publisherStyle else null
-                                                val effAlign = if (pubBook != null && !blk.isCodeBlockLine) {
-                                                    ps?.textAlign?.takeIf { it != BlockTextAlignment.DEFAULT } ?: pubBook.defaultTextAlign
-                                                } else {
-                                                    BlockTextAlignment.DEFAULT
-                                                }
-                                                PageElementSlice(
-                                                    blockIndex = blkIdx,
-                                                    startOffset = 0,
-                                                    endOffset = blk.content.text.length,
-                                                    text = blk.content.text,
-                                                    spans = blk.content.spans,
-                                                    kind = if (blk.isCodeBlockLine) PageSliceKind.CODE_LINE else PageSliceKind.PARAGRAPH,
-                                                    indentFirstLine = blk.indentFirstLine,
-                                                    isBulletItem = blk.isBulletItem,
-                                                    overrideFontFamily = if (pubBook != null && !blk.isCodeBlockLine) {
-                                                        ps?.fontFamily ?: pubBook.defaultBodyFontFamily
-                                                    } else {
-                                                        null
-                                                    },
-                                                    overrideAlign = effAlign,
-                                                    overrideFontScale = ps?.fontScale,
-                                                    overrideLineHeightMultiplier = if (pubBook != null && !blk.isCodeBlockLine) {
-                                                        ps?.lineHeightMultiplier ?: pubBook.defaultLineHeightMultiplier
-                                                    } else {
-                                                        null
-                                                    },
-                                                    overrideFirstLineIndentEm = if (pubBook != null && !blk.isCodeBlockLine) {
-                                                        ps?.firstLineIndentEm ?: pubBook.defaultFirstLineIndentEm
-                                                    } else {
-                                                        null
-                                                    },
-                                                )
-                                            }
-                                            is BlockNode.EpigraphBlock -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = blk.plainText.length,
-                                                text = blk.plainText,
-                                                kind = PageSliceKind.EPIGRAPH,
-                                                indentFirstLine = true,
-                                                overrideFontFamily = pubBook?.defaultBodyFontFamily,
-                                                overrideLineHeightMultiplier = pubBook?.defaultLineHeightMultiplier,
-                                            )
-                                            is BlockNode.PoemBlock -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = blk.plainText.length,
-                                                text = blk.plainText,
-                                                kind = PageSliceKind.POEM,
-                                                overrideFontFamily = pubBook?.defaultBodyFontFamily,
-                                            )
-                                            else -> PageElementSlice(
-                                                blockIndex = blkIdx,
-                                                startOffset = 0,
-                                                endOffset = blk.plainText.length,
-                                                text = blk.plainText,
-                                                kind = PageSliceKind.QUOTE,
-                                                indentFirstLine = false,
-                                                inCite = true,
-                                                boxTopPadPx = QuoteCalloutMetrics.innerPadVPx(density.density),
-                                                boxBottomPadPx = QuoteCalloutMetrics.innerPadVPx(density.density),
-                                                overrideFontFamily = pubBook?.defaultBodyFontFamily,
-                                                overrideLineHeightMultiplier = pubBook?.defaultLineHeightMultiplier,
-                                            )
-                                        }
-                                    }
-                                    RenderPageSliceItem(
-                                        slice = pseudoSlice,
-                                        extractedAssets = document.extractedAssets,
-                                        bookLang = document.metadata.lang,
-                                        bookCoverTitleBlockIndex = bookCoverTitleBlockIndex,
-                                        palette = palette,
-                                        settings = settings,
-                                        bookFontFamily = composeBookFontFamily,
-                                        typefaceResolver = typefaceResolver,
-                                        quotesForBlock = quotes.filter { it.startLocator.blockIndex == blkIdx },
-                                        scrollContentWidthDp = scrollContentWidthDp,
-                                        scrollImageMaxHeightDp = if (isStandaloneScrollImage) {
-                                            standaloneScrollMaxHeightDp
-                                        } else {
-                                            inlineScrollMaxHeightDp
-                                        },
-                                        onTapFootnote = { noteId ->
-                                            if (document.footnotes.containsKey(noteId)) {
-                                                activeFootnoteId = noteId
-                                            }
-                                        },
-                                        onTapInternalLink = { targetLoc ->
-                                            jumpToLocator(targetLoc, recordOriginForReturn = true)
-                                        },
-                                        onTapImage = { path, cap -> activeZoomImage = path to cap },
-                                        onTapNonLink = {
-                                            if (showQuickSettings) showQuickSettings = false else showChrome = !showChrome
-                                        },
-                                        onLongPressSlice = { localOffset ->
-                                            val full = blk.plainText
-                                            if (full.isNotBlank()) {
-                                                val (ws, we) = expandWordOrSentenceBounds(full, localOffset)
-                                                selectionRequest = SelectionRequest(blkIdx, full, ws, we)
-                                            }
-                                        },
-                                    )
                                 }
                             }
                         }
@@ -1569,9 +1620,7 @@ fun ReaderScreen(
                                         detectTapGestures { pos ->
                                             handleCanvasZoneTap(
                                                 tapX = pos.x,
-                                                tapY = pos.y,
                                                 width = size.width.toFloat(),
-                                                height = size.height.toFloat(),
                                                 settings = settings,
                                                 showChrome = showChrome,
                                                 showQuickSettings = showQuickSettings,
@@ -1604,12 +1653,10 @@ fun ReaderScreen(
                                         jumpToLocator(targetLoc, recordOriginForReturn = true)
                                     },
                                     onTapImage = { path, cap -> activeZoomImage = path to cap },
-                                    onZoneTap = { globalX, globalY, boxW, boxH ->
+                                    onZoneTap = { globalX, boxW ->
                                         handleCanvasZoneTap(
                                             tapX = globalX,
-                                            tapY = globalY,
                                             width = boxW,
-                                            height = boxH,
                                             settings = settings,
                                             showChrome = showChrome,
                                             showQuickSettings = showQuickSettings,
@@ -1950,11 +1997,36 @@ private fun readCurrentSystemBrightness(context: Context, fallback: Float): Floa
     }.getOrElse { fallback.coerceIn(0.02f, 1f) }
 }
 
+internal enum class CanvasTapAction {
+    DISMISS_QUICK_SETTINGS,
+    TOGGLE_CHROME,
+    NEXT_PAGE,
+    PREV_PAGE,
+}
+
+internal fun resolveCanvasTapAction(
+    tapX: Float,
+    width: Float,
+    pageTurnMode: PageTurnMode,
+    invertTapZones: Boolean,
+    showChrome: Boolean,
+    showQuickSettings: Boolean,
+): CanvasTapAction {
+    if (showQuickSettings) return CanvasTapAction.DISMISS_QUICK_SETTINGS
+    if (width <= 0f) return CanvasTapAction.TOGGLE_CHROME
+    val nx = (tapX / width).coerceIn(0f, 1f)
+    val inCenterStrip = nx in 0.30f..0.70f
+    if (inCenterStrip || showChrome || pageTurnMode == PageTurnMode.SWIPE_ONLY) {
+        return CanvasTapAction.TOGGLE_CHROME
+    }
+    val isLeftStrip = nx < 0.30f
+    val goForward = if (invertTapZones) isLeftStrip else !isLeftStrip
+    return if (goForward) CanvasTapAction.NEXT_PAGE else CanvasTapAction.PREV_PAGE
+}
+
 private fun handleCanvasZoneTap(
     tapX: Float,
-    tapY: Float,
     width: Float,
-    height: Float,
     settings: ReaderSettings,
     showChrome: Boolean,
     showQuickSettings: Boolean,
@@ -1963,19 +2035,21 @@ private fun handleCanvasZoneTap(
     onNextPage: () -> Unit,
     onPrevPage: () -> Unit,
 ) {
-    if (showQuickSettings) {
-        onDismissQuickSettings()
-        return
+    when (
+        resolveCanvasTapAction(
+            tapX = tapX,
+            width = width,
+            pageTurnMode = settings.pageTurnMode,
+            invertTapZones = settings.invertTapZones,
+            showChrome = showChrome,
+            showQuickSettings = showQuickSettings,
+        )
+    ) {
+        CanvasTapAction.DISMISS_QUICK_SETTINGS -> onDismissQuickSettings()
+        CanvasTapAction.TOGGLE_CHROME -> onToggleChrome()
+        CanvasTapAction.NEXT_PAGE -> onNextPage()
+        CanvasTapAction.PREV_PAGE -> onPrevPage()
     }
-    val nx = tapX / width.coerceAtLeast(1f)
-    val ny = tapY / height.coerceAtLeast(1f)
-    val inCenter = nx in 0.30f..0.70f && ny in 0.25f..0.75f
-    if (inCenter || showChrome || settings.pageTurnMode == PageTurnMode.SWIPE_ONLY) {
-        onToggleChrome()
-        return
-    }
-    val goForward = if (settings.invertTapZones) nx < 0.35f else nx >= 0.35f
-    if (goForward) onNextPage() else onPrevPage()
 }
 
 @Composable
@@ -1993,13 +2067,12 @@ private fun PaginatedPageColumns(
     onTapFootnote: (String) -> Unit,
     onTapInternalLink: (BookLocator) -> Unit,
     onTapImage: (String, String?) -> Unit,
-    onZoneTap: (Float, Float, Float, Float) -> Unit,
+    onZoneTap: (Float, Float) -> Unit,
     onLongPressSlice: (PageElementSlice, Int) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         var containerOriginInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         val boxW = with(LocalDensity.current) { maxWidth.toPx() }
-        val boxH = with(LocalDensity.current) { maxHeight.toPx() }
 
         Box(
             modifier = Modifier
@@ -2009,9 +2082,7 @@ private fun PaginatedPageColumns(
             val handleTapNonLink: (androidx.compose.ui.geometry.Offset) -> Unit = { rootPos ->
                 onZoneTap(
                     rootPos.x - containerOriginInRoot.x,
-                    rootPos.y - containerOriginInRoot.y,
                     boxW,
-                    boxH,
                 )
             }
             if (twoColumns) {
@@ -2165,6 +2236,29 @@ private fun RenderColumnSliceList(
                 onLongPressSlice = onLongPressSlice,
             )
             i = j
+        } else if (current.kind == PageSliceKind.CODE_LINE) {
+            var j = i + 1
+            while (
+                j < slices.size &&
+                slices[j].kind == PageSliceKind.CODE_LINE &&
+                !(slices[j].isContainerStart && slices[j].blockIndex != slices[j - 1].blockIndex)
+            ) {
+                j++
+            }
+            val group = slices.subList(i, j)
+            RenderCodeCardGroup(
+                slices = group,
+                bookLang = bookLang,
+                palette = palette,
+                settings = settings,
+                typefaceResolver = typefaceResolver,
+                quotes = quotes,
+                onTapFootnote = onTapFootnote,
+                onTapInternalLink = onTapInternalLink,
+                onTapNonLink = onTapNonLink,
+                onLongPressSlice = onLongPressSlice,
+            )
+            i = j
         } else {
             RenderPageSliceItem(
                 slice = current,
@@ -2185,6 +2279,226 @@ private fun RenderColumnSliceList(
             i++
         }
     }
+}
+
+@Composable
+private fun RenderCodeCardGroup(
+    slices: List<PageElementSlice>,
+    bookLang: String,
+    palette: ReaderPalette,
+    settings: ReaderSettings,
+    typefaceResolver: ((String, Boolean, Boolean) -> Typeface?)?,
+    quotes: List<QuoteNoteItem>,
+    onTapFootnote: (String) -> Unit,
+    onTapInternalLink: (BookLocator) -> Unit,
+    onTapNonLink: (androidx.compose.ui.geometry.Offset) -> Unit,
+    onLongPressSlice: (PageElementSlice, Int) -> Unit,
+) {
+    if (slices.isEmpty()) return
+    val density = LocalDensity.current
+    val outerTopDp = with(density) { slices.first().topGapPx.toDp() }
+    val outerBottomDp = with(density) { slices.last().bottomGapPx.toDp() }
+    val topEndRadius = if (slices.first().isContainerStart) CodeBlockMetrics.CORNER_RADIUS_DP.dp else 0.dp
+    val bottomEndRadius = if (slices.last().isContainerEnd) CodeBlockMetrics.CORNER_RADIUS_DP.dp else 0.dp
+    val cardShape = RoundedCornerShape(
+        topStart = 0.dp,
+        bottomStart = 0.dp,
+        topEnd = topEndRadius,
+        bottomEnd = bottomEndRadius,
+    )
+    val barWidthPx = with(density) { CodeBlockMetrics.BAR_WIDTH_DP.dp.toPx() }
+    val barColor = palette.codeCardBar
+    val bgColor = palette.codeCardBackground
+    val borderColor = palette.codeCardBorder
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = outerTopDp, bottom = outerBottomDp)
+            .clip(cardShape)
+            .background(bgColor)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(1.dp, borderColor, cardShape)
+                } else {
+                    Modifier
+                },
+            )
+            .drawBehind {
+                drawRect(
+                    color = barColor,
+                    topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                    size = androidx.compose.ui.geometry.Size(barWidthPx, size.height),
+                )
+            }
+            .padding(
+                start = CodeBlockMetrics.CONTENT_START_FROM_CARD_LEFT_DP.dp,
+                end = CodeBlockMetrics.CONTENT_END_DP.dp,
+            ),
+    ) {
+        slices.forEachIndexed { idx, slice ->
+            val innerTopDp = with(density) {
+                ((if (idx == 0) 0 else slice.topGapPx) + slice.boxTopPadPx).toDp()
+            }
+            val innerBottomDp = with(density) {
+                (slice.boxBottomPadPx + (if (idx == slices.lastIndex) 0 else slice.bottomGapPx)).toDp()
+            }
+            if (slice.text.all { it == '\u00A0' || it == ' ' }) {
+                val blankH = if (slice.heightPx > 0) {
+                    with(density) { slice.heightPx.toDp() }
+                } else {
+                    (settings.fontSizeSp * 0.55f).dp
+                }
+                Spacer(Modifier.height(innerTopDp + blankH + innerBottomDp))
+            } else {
+                RenderCodeLineSliceInsideCard(
+                    slice = slice,
+                    innerTopDp = innerTopDp,
+                    innerBottomDp = innerBottomDp,
+                    bookLang = bookLang,
+                    palette = palette,
+                    settings = settings,
+                    typefaceResolver = typefaceResolver,
+                    quotesForBlock = quotes.filter { it.startLocator.blockIndex == slice.blockIndex },
+                    onTapFootnote = onTapFootnote,
+                    onTapInternalLink = onTapInternalLink,
+                    onTapNonLink = onTapNonLink,
+                    onLongPressSlice = { charOff -> onLongPressSlice(slice, charOff) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderCodeLineSliceInsideCard(
+    slice: PageElementSlice,
+    innerTopDp: androidx.compose.ui.unit.Dp,
+    innerBottomDp: androidx.compose.ui.unit.Dp,
+    bookLang: String,
+    palette: ReaderPalette,
+    settings: ReaderSettings,
+    typefaceResolver: ((String, Boolean, Boolean) -> Typeface?)?,
+    quotesForBlock: List<QuoteNoteItem>,
+    onTapFootnote: (String) -> Unit,
+    onTapInternalLink: (BookLocator) -> Unit,
+    onTapNonLink: (androidx.compose.ui.geometry.Offset) -> Unit,
+    onLongPressSlice: (Int) -> Unit,
+) {
+    val density = LocalDensity.current
+    val fontScale = slice.overrideFontScale?.coerceIn(0.45f, 1.80f) ?: CodeBlockMetrics.FONT_SIZE_SCALE
+    val effectiveLineMult = slice.overrideLineHeightMultiplier?.coerceIn(1.0f, 2.2f)
+        ?: CodeBlockMetrics.resolveEffectiveLineSpacing(settings.lineSpacingMultiplier)
+    val effectiveFontSp = (settings.fontSizeSp * fontScale).sp
+    val lineHeightSp = (settings.fontSizeSp * fontScale * effectiveLineMult).sp
+    val fontSizePx = with(density) { effectiveFontSp.toPx() }
+    val lineHeightPx = ceil(with(density) { lineHeightSp.toPx() }).toInt().coerceAtLeast(12)
+
+    val highlightRanges = remember(slice, palette.isDarkCanvas, quotesForBlock) {
+        val len = slice.text.length
+        val highlightAlpha = if (palette.isDarkCanvas) 0.40f else 0.32f
+        quotesForBlock.mapNotNull { q ->
+            val relStart = (q.startLocator.charOffset - slice.startOffset).coerceIn(0, len)
+            val relEnd = (q.endLocator.charOffset - slice.startOffset).coerceIn(relStart, len)
+            if (relEnd > relStart) {
+                HighlightRange(
+                    start = relStart,
+                    end = relEnd,
+                    colorArgb = Color(q.colorHex).copy(alpha = highlightAlpha).toArgb(),
+                )
+            } else {
+                null
+            }
+        }
+    }
+
+    val renderedLayoutRef = remember { arrayOfNulls<FolioRenderedTextLayout>(1) }
+    var textOriginInRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val uriHandler = LocalUriHandler.current
+    val latestOnTapFootnote by rememberUpdatedState(onTapFootnote)
+    val latestOnTapInternalLink by rememberUpdatedState(onTapInternalLink)
+    val latestOnTapNonLink by rememberUpdatedState(onTapNonLink)
+    val latestOnLongPressSlice by rememberUpdatedState(onLongPressSlice)
+
+    val interactiveModifier = Modifier
+        .onGloballyPositioned { textOriginInRoot = it.positionInRoot() }
+        .pointerInput(slice.text, slice.spans, slice) {
+            detectTapGestures(
+                onTap = { tapPos ->
+                    val layout = renderedLayoutRef[0]
+                    if (layout != null) {
+                        val offset = layout.getOffsetForPosition(tapPos.x, tapPos.y)
+                        val hitNote = slice.spans.firstOrNull { sp ->
+                            sp.type == SpanStyleType.FOOTNOTE_REF &&
+                                !sp.targetId.isNullOrBlank() &&
+                                offset >= (sp.start - 3) &&
+                                offset <= (sp.end + 3)
+                        }
+                        if (hitNote != null) {
+                            latestOnTapFootnote(hitNote.targetId!!)
+                            return@detectTapGestures
+                        }
+                        if (layout.isWithinLineBounds(tapPos.x, tapPos.y)) {
+                            val hitInternal = slice.spans.firstOrNull { sp ->
+                                sp.type == SpanStyleType.INTERNAL_LINK &&
+                                    offset >= sp.start &&
+                                    offset <= sp.end
+                            }
+                            val targetLocator = BookLocator.decodeTargetId(hitInternal?.targetId)
+                            if (targetLocator != null) {
+                                latestOnTapInternalLink(targetLocator)
+                                return@detectTapGestures
+                            }
+                            val hitLink = slice.spans.firstOrNull { sp ->
+                                sp.type == SpanStyleType.LINK &&
+                                    offset >= sp.start &&
+                                    offset <= sp.end
+                            }
+                            val url = hitLink?.targetId.normalizeExternalHttpUrl()
+                            if (url != null) {
+                                runCatching { uriHandler.openUri(url) }
+                                return@detectTapGestures
+                            }
+                        }
+                    }
+                    latestOnTapNonLink(textOriginInRoot + tapPos)
+                },
+                onLongPress = { longPos ->
+                    val clampedLocal = (renderedLayoutRef[0]?.getOffsetForPosition(longPos.x, longPos.y) ?: 0)
+                        .coerceIn(0, (slice.text.length - 1).coerceAtLeast(0))
+                    latestOnLongPressSlice(clampedLocal)
+                },
+            )
+        }
+
+    FolioRichText(
+        rawText = slice.text,
+        spans = slice.spans,
+        highlights = highlightRanges,
+        fontFamilyName = CodeBlockMetrics.MONOSPACE_FONT_FAMILY,
+        fontSizePx = fontSizePx,
+        lineHeightPx = lineHeightPx,
+        bold = false,
+        italic = false,
+        monospace = true,
+        centered = false,
+        justified = false,
+        hyphenation = false,
+        firstLineIndentPx = 0,
+        startsParagraph = slice.startsParagraph,
+        justifyLastLine = false,
+        endsWithAutoHyphen = false,
+        bookLang = bookLang,
+        textColorArgb = palette.bodyText.toArgb(),
+        linkColorArgb = palette.linkAccent.toArgb(),
+        typefaceResolver = typefaceResolver,
+        codePalette = palette.codeSyntaxArgb,
+        onLayoutBuilt = { renderedLayoutRef[0] = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = innerTopDp, bottom = innerBottomDp)
+            .then(interactiveModifier),
+    )
 }
 
 @Composable
@@ -2634,6 +2948,21 @@ private fun RenderPageSliceItem(
         }
 
         else -> {
+            if (slice.kind == PageSliceKind.CODE_LINE) {
+                RenderCodeCardGroup(
+                    slices = listOf(slice),
+                    bookLang = bookLang,
+                    palette = palette,
+                    settings = settings,
+                    typefaceResolver = typefaceResolver,
+                    quotes = quotesForBlock,
+                    onTapFootnote = onTapFootnote,
+                    onTapInternalLink = onTapInternalLink,
+                    onTapNonLink = onTapNonLink,
+                    onLongPressSlice = { _, off -> onLongPressSlice(off) },
+                )
+                return
+            }
             if (slice.text.isEmpty()) return
 
             // Blank NBSP-only code spacer line: render clean vertical spacer (no tick mark or box!)
@@ -2722,7 +3051,7 @@ private fun RenderPageSliceItem(
                 }
                 PageSliceKind.SUBTITLE -> if (slice.inCite) QuoteCalloutMetrics.SUBTITLE_FONT_SIZE_SCALE else 1.02f
                 PageSliceKind.QUOTE -> QuoteCalloutMetrics.FONT_SIZE_SCALE
-                PageSliceKind.CODE_LINE -> 0.88f
+                PageSliceKind.CODE_LINE -> CodeBlockMetrics.FONT_SIZE_SCALE
                 PageSliceKind.EPIGRAPH -> EpigraphMetrics.BODY_FONT_SIZE_SCALE
                 PageSliceKind.EPIGRAPH_AUTHOR -> EpigraphMetrics.AUTHOR_FONT_SIZE_SCALE
                 PageSliceKind.POEM -> 0.96f
@@ -3044,6 +3373,7 @@ private fun FolioRichText(
     modifier: Modifier = Modifier,
     alignEnd: Boolean = false,
     letterSpacingEm: Float = 0f,
+    codePalette: CodeSyntaxPaletteArgb? = null,
 ) {
     val latestOnLayoutBuilt by rememberUpdatedState(onLayoutBuilt)
     val layoutRef = remember { arrayOfNulls<FolioRenderedTextLayout>(1) }
@@ -3081,6 +3411,7 @@ private fun FolioRichText(
         linkColorArgb,
         typefaceResolver,
         letterSpacingEm,
+        codePalette,
     ) {
         var cachedWidth = -1
         var cachedLayout: FolioRenderedTextLayout? = null
@@ -3113,6 +3444,7 @@ private fun FolioRichText(
                     typefaceResolver = typefaceResolver,
                     alignEnd = alignEnd,
                     letterSpacingEm = letterSpacingEm,
+                    codePalette = codePalette,
                 ).also {
                     cachedWidth = maxWidthPx
                     cachedLayout = it
@@ -3130,8 +3462,8 @@ private fun FolioRichText(
             .semantics { text = semanticText }
             .clipToBounds()
             .drawBehind {
-                // Reference color/highlights so theme or quote changes always invalidate draw
-                if (textColorArgb == 0 && highlights.isEmpty()) return@drawBehind
+                // Reference color/highlights/codePalette so theme or quote changes always invalidate draw
+                if (textColorArgb == 0 && highlights.isEmpty() && codePalette == null) return@drawBehind
                 val rendered = layoutRef[0] ?: return@drawBehind
                 rendered.draw(drawContext.canvas.nativeCanvas)
             },

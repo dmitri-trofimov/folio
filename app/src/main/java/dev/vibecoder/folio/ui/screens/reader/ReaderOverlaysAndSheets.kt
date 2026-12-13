@@ -2701,6 +2701,26 @@ private fun buildFootnoteAnnotatedString(
                 s,
                 e,
             )
+            SpanStyleType.CODE_KEYWORD -> addStyle(
+                SpanStyle(color = palette.codeKeyword, fontWeight = FontWeight.SemiBold),
+                s,
+                e,
+            )
+            SpanStyleType.CODE_STRING -> addStyle(
+                SpanStyle(color = palette.codeString),
+                s,
+                e,
+            )
+            SpanStyleType.CODE_TYPE -> addStyle(
+                SpanStyle(color = palette.codeType),
+                s,
+                e,
+            )
+            SpanStyleType.CODE_COMMENT -> addStyle(
+                SpanStyle(color = palette.codeComment, fontStyle = FontStyle.Italic),
+                s,
+                e,
+            )
             SpanStyleType.SUBSCRIPT -> addStyle(
                 SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 12.sp),
                 s,
